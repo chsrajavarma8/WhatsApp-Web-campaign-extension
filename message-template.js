@@ -109,3 +109,53 @@ export function availablePlaceholders(columns, { hasName = true } = {}) {
   add('Phone');
   return out;
 }
+
+/* ------------------------------------------------------------------ */
+/* WhatsApp text formatting (for the live preview)                     */
+/* ------------------------------------------------------------------ */
+
+const B = '(?<=^|[\\s\\p{P}\\p{S}])'; // marker must start a word
+const E = '(?=$|[\\s\\p{P}\\p{S}])'; // …and end one
+const FORMAT_RULES = [
+  ['mono', /```([\s\S]+?)```/u],
+  ['bold', new RegExp(`${B}\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*${E}`, 'u')],
+  ['italic', new RegExp(`${B}_(?!\\s)([^_\\n]+?)(?<!\\s)_${E}`, 'u')],
+  ['strike', new RegExp(`${B}~(?!\\s)([^~\\n]+?)(?<!\\s)~${E}`, 'u')],
+];
+
+/**
+ * Splits text into formatting tokens the way WhatsApp displays them:
+ * *bold*, _italic_, ~strike~ and ```monospace```, nestable (except monospace).
+ * @returns {Array<string | {type:'bold'|'italic'|'strike'|'mono', children:Array}>}
+ */
+export function formatTokens(text) {
+  const out = [];
+  let rest = String(text ?? '');
+  while (rest) {
+    let best = null;
+    for (const [type, re] of FORMAT_RULES) {
+      const m = re.exec(rest);
+      if (m && (!best || m.index < best.m.index)) best = { type, m };
+    }
+    if (!best) {
+      out.push(rest);
+      break;
+    }
+    const { type, m } = best;
+    if (m.index) out.push(rest.slice(0, m.index));
+    out.push({ type, children: type === 'mono' ? [m[1]] : formatTokens(m[1]) });
+    rest = rest.slice(m.index + m[0].length);
+  }
+  return out;
+}
+
+/** Wraps the selected text in a formatting marker (used by the editor toolbar). */
+export function toggleFormat(value, start, end, marker) {
+  const selected = value.slice(start, end);
+  const wrapped = selected.startsWith(marker) && selected.endsWith(marker) && selected.length >= marker.length * 2;
+  const inner = wrapped ? selected.slice(marker.length, selected.length - marker.length) : selected || '';
+  const replacement = wrapped ? inner : `${marker}${inner}${marker}`;
+  const next = value.slice(0, start) + replacement + value.slice(end);
+  const cursorStart = wrapped ? start : start + marker.length;
+  return { value: next, start: cursorStart, end: cursorStart + inner.length };
+}
