@@ -1,0 +1,17 @@
+name: Translation fix or new language
+description: Correct a Hindi or Telugu text, or offer a new language
+labels: [translation]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Where and what
+      description: The screen, the current text, and your suggested text.
+    validations:
+      required: true

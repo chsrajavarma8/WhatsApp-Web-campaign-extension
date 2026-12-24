@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Open-source files: MIT license, privacy policy, security policy, contributing guide, issue templates, and Chrome Web Store listing text (`docs/store-listing.md`).
+- Release workflow: pushing a version tag tests, builds and attaches the extension zip to a GitHub release.
+- The extension's name and description in Chrome follow the browser language (English, Hindi, Telugu).
 - **New, simpler interface: one guided flow, Contacts › Message › Test › Send.** Each screen has one main button. Advanced settings sit in a closed section. History (past campaigns, results, "Use again", backup and restore) is one page.
 - Message editor with Bold / Italic / Strikethrough / Monospace buttons (Ctrl+B, Ctrl+I), insert-a-detail chips, warnings for misspelled or empty placeholders, and a live WhatsApp-style preview you can step through contact by contact.
 - Image or PDF attachment from the Message step (up to 16 MB), sent with the message as its caption.

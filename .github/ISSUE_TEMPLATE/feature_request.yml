@@ -1,0 +1,20 @@
+name: Idea or request
+description: Suggest something that would make the extension better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas that help people message contacts who agreed to hear from them are welcome.
+        Requests to get around WhatsApp's limits, randomize timing, spin messages, switch accounts or collect numbers will be closed. See CONTRIBUTING.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation and what's hard about it today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
