@@ -184,6 +184,7 @@ export async function guard(fn, successMessage) {
 export function openModal({ title, body, actions = [], wide = false }) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
+    const previousId = previous?.id; // the element may be re-rendered while the dialog is open
     const overlay = h('div', { class: 'modal-overlay' });
     const onKey = (e) => {
       if (e.key === 'Escape') close(null);
@@ -199,7 +200,7 @@ export function openModal({ title, body, actions = [], wide = false }) {
     function close(value) {
       overlay.remove();
       document.removeEventListener('keydown', onKey);
-      previous?.focus?.();
+      (previous?.isConnected ? previous : previousId && document.getElementById(previousId))?.focus?.();
       resolve(value);
     }
     const buttons = actions.map((a) =>

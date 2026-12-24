@@ -77,7 +77,7 @@ function renderTop() {
   const theme = state.prefs.theme || 'auto';
   setChildren($('#top-actions'),
     // On a narrow screen a working connection shows only its green dot; a problem keeps its words.
-    h('button', { class: 'chip conn-chip', title: t('check.title'), 'aria-label': `${chip.text}. ${t('check.title')}`, onclick: () => openConnectionCheck(ctx) },
+    h('button', { id: 'conn-chip', class: 'chip conn-chip', title: t('check.title'), 'aria-label': `${chip.text}. ${t('check.title')}`, onclick: () => openConnectionCheck(ctx) },
       h('span', { class: `dot dot-${chip.tone}` }), h('span', { class: chip.tone === 'ok' ? 'hide-sm' : '' }, chip.text)),
     h('select', { class: 'input input-sm', 'aria-label': t('app.language'), onchange: (e) => ctx.savePrefs({ lang: e.target.value }) },
       LANGUAGES.map((l) => h('option', { value: l.code, selected: l.code === getLanguage() }, l.label))),
