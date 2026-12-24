@@ -128,16 +128,44 @@ export function parseCSV(text, options = {}) {
   if (!clean.trim()) throw new CsvParseError('The file is empty.');
 
   const delimiter = options.delimiter || detectDelimiter(clean);
-  const rows = tokenize(clean, delimiter);
+  return { ...rowsToRecords(tokenize(clean, delimiter), options), delimiter };
+}
 
-  const headerIndex = rows.findIndex((r) => r.some((c) => c.trim() !== ''));
+/** True when a cell looks like a phone number (so the row is data, not a header). */
+const looksLikePhone = (cell) => /^\+?[\d\s\-().]{8,20}$/.test(String(cell).trim()) && String(cell).replace(/\D/g, '').length >= 8;
+
+/**
+ * Turns table rows (arrays of cells, from CSV, Excel or a paste) into records.
+ * With `headerless: 'auto'`, a first row that contains a phone number is
+ * treated as data and columns are named Name / Phone / Column N.
+ */
+export function rowsToRecords(rows, { headerless = false } = {}) {
+  const headerIndex = rows.findIndex((r) => r.some((c) => String(c).trim() !== ''));
   if (headerIndex < 0) throw new CsvParseError('No header row found.');
-  const headers = makeUniqueHeaders(rows[headerIndex]);
+  let headers;
+  let firstData = headerIndex + 1;
+  if (headerless === 'auto' && rows[headerIndex].some(looksLikePhone)) {
+    const width = Math.max(...rows.map((r) => r.length));
+    const sample = rows.slice(headerIndex, headerIndex + 20);
+    const phoneCol = [...Array(width).keys()].find((i) => sample.filter((r) => looksLikePhone(r[i] ?? '')).length >= sample.length / 2);
+    let nameUsed = false;
+    headers = [...Array(width).keys()].map((i) => {
+      if (i === phoneCol) return 'Phone';
+      if (!nameUsed) {
+        nameUsed = true;
+        return 'Name';
+      }
+      return `Column ${i + 1}`;
+    });
+    firstData = headerIndex;
+  } else {
+    headers = makeUniqueHeaders(rows[headerIndex]);
+  }
 
   const records = [];
   let dataRow = 0;
-  for (let r = headerIndex + 1; r < rows.length; r++) {
-    const cells = rows[r];
+  for (let r = firstData; r < rows.length; r++) {
+    const cells = rows[r].map((c) => String(c ?? ''));
     dataRow++;
     const values = {};
     headers.forEach((h, idx) => {
@@ -154,7 +182,18 @@ export function parseCSV(text, options = {}) {
   while (records.length && records[records.length - 1].isEmpty) records.pop();
 
   if (records.length === 0) throw new CsvParseError('The file has a header row but no data rows.');
-  return { headers, records, delimiter };
+  return { headers, records };
+}
+
+/**
+ * Parses text pasted from a spreadsheet, a CSV or a plain list of numbers.
+ * A header row is optional: "Asha, 919876543210" lines work as they are.
+ */
+export function parsePasted(text) {
+  const clean = String(text ?? '').replace(/^\uFEFF/, '');
+  if (!clean.trim()) throw new CsvParseError('Nothing was pasted.');
+  const delimiter = clean.includes('\t') ? '\t' : detectDelimiter(clean);
+  return { ...rowsToRecords(tokenize(clean, delimiter), { headerless: 'auto' }), delimiter };
 }
 
 /**
