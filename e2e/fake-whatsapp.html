@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WhatsApp (fake for tests)</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #f0f2f5; }
+  #app { display: flex; height: 100vh; }
+  #side { width: 300px; background: #fff; border-right: 1px solid #ddd; }
+  #pane-side { padding: 12px; color: #667; }
+  .main-wrap { flex: 1; display: flex; flex-direction: column; }
+  #main { flex: 1; display: flex; flex-direction: column; }
+  #main header { padding: 12px; background: #fff; border-bottom: 1px solid #ddd; }
+  .msgs { flex: 1; padding: 12px; overflow: auto; }
+  .message-out { background: #d9fdd3; margin: 6px 0 6px auto; padding: 6px 10px; max-width: 60%; border-radius: 8px; white-space: pre-wrap; }
+  #main footer { display: flex; gap: 8px; padding: 10px; background: #fff; }
+  #main footer div[contenteditable] { flex: 1; min-height: 20px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; white-space: pre-wrap; }
+  .popup, .media { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.3); }
+  .popup > div, .media > div { background: #fff; padding: 20px; border-radius: 8px; min-width: 320px; }
+  .media div[contenteditable] { border: 1px solid #ccc; padding: 8px; margin: 10px 0; min-height: 20px; }
+  .qr div[data-ref] { width: 200px; height: 200px; background: #000; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* A tiny stand-in for WhatsApp Web, used only by the automated browser tests.
+   It mimics the DOM hooks listed in wa-selectors.js and records every message
+   "sent" in localStorage (key fake.sent) so tests can check who got what. */
+(() => {
+  const cfg = Object.assign({ loggedIn: true, invalid: [], fastLinks: true, saved: {}, wrongChat: {}, sendDelayMs: 150, ignoreSend: false }, window.FAKE_CONFIG || {});
+  const app = document.getElementById('app');
+  const sentLog = () => JSON.parse(localStorage.getItem('fake.sent') || '[]');
+  const record = (entry) => localStorage.setItem('fake.sent', JSON.stringify([...sentLog(), { ...entry, at: Date.now() }]));
+  let chatPhone = null;
+
+  const el = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'text') e.textContent = v;
+      else e.setAttribute(k, v);
+    }
+    e.append(...kids);
+    return e;
+  };
+
+  function renderShell() {
+    app.replaceChildren();
+    if (!cfg.loggedIn) {
+      app.className = 'qr';
+      app.append(el('div', { 'data-ref': 'qr' }, el('canvas', { 'aria-label': 'Scan me!', width: 200, height: 200 })));
+      return;
+    }
+    app.append(
+      el('div', { id: 'side' }, el('div', { id: 'pane-side', text: 'Chats (fake)' })),
+      el('div', { class: 'main-wrap', id: 'main-wrap' }));
+  }
+
+  function closeChat() {
+    document.getElementById('main')?.remove();
+    chatPhone = null;
+  }
+
+  function openChat(phone, text = '') {
+    closeChat();
+    const shown = cfg.wrongChat[phone] || phone;
+    chatPhone = shown;
+    const title = cfg.saved[shown] || `+${shown}`;
+    const composer = el('div', { contenteditable: 'true', role: 'textbox', 'data-tab': '10', 'aria-label': 'Type a message' });
+    composer.textContent = text;
+    composer.addEventListener('paste', (e) => {
+      const t = e.clipboardData?.getData('text/plain');
+      if (t == null) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, t);
+    });
+    composer.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(composer); } });
+    const sendBtn = el('button', { 'aria-label': 'Send', onclick: () => send(composer) }, el('span', { 'data-icon': 'send', text: '➤' }));
+    const main = el('div', { id: 'main' },
+      el('header', {}, el('span', { dir: 'auto', title, text: title })),
+      el('div', { class: 'msgs' }),
+      el('footer', {}, composer, sendBtn));
+    main.addEventListener('dragover', (e) => e.preventDefault());
+    main.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file) openMedia(file);
+    });
+    document.getElementById('main-wrap').append(main);
+  }
+
+  function addBubble(text) {
+    document.querySelector('#main .msgs').append(el('div', { class: 'message-out', 'data-id': `true_${chatPhone}@c.us_${Date.now()}` }, el('span', { text })));
+  }
+
+  function send(composer) {
+    const text = composer.innerText.replace(/\n$/, '');
+    if (!text.trim() || cfg.ignoreSend) return;
+    setTimeout(() => {
+      composer.textContent = '';
+      addBubble(text);
+      record({ phone: chatPhone, text });
+    }, cfg.sendDelayMs);
+  }
+
+  function openMedia(file) {
+    const caption = el('div', { contenteditable: 'true', role: 'textbox', 'aria-label': 'Add a caption' });
+    const box = el('div', { class: 'media', 'data-testid': 'media-editor' },
+      el('div', {},
+        el('strong', { text: `Preview: ${file.name}` }),
+        caption,
+        el('div', { role: 'button', 'aria-label': 'Send', tabindex: '0', onclick: () => {
+          const text = caption.innerText.trim();
+          setTimeout(() => {
+            box.remove();
+            addBubble(`[${file.name}] ${text}`);
+            record({ phone: chatPhone, text, file: { name: file.name, type: file.type, size: file.size } });
+          }, cfg.sendDelayMs);
+        } }, el('span', { 'data-icon': 'send', text: 'Send' }))));
+    caption.addEventListener('paste', (e) => {
+      const t = e.clipboardData?.getData('text/plain');
+      if (t == null) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, t);
+    });
+    app.append(box);
+  }
+
+  function invalidPopup() {
+    const box = el('div', { class: 'popup', 'data-animate-modal-popup': 'true' },
+      el('div', {}, el('p', { text: 'Phone number shared via url is invalid.' }), el('button', { text: 'OK', onclick: () => box.remove() })));
+    app.append(box);
+  }
+
+  function route(phone, text) {
+    if (cfg.invalid.includes(phone)) return invalidPopup();
+    openChat(phone, text);
+  }
+
+  // In-app wa.me links (the extension's fast, no-reload path).
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href^="https://wa.me/"]');
+    if (!a || !cfg.fastLinks) return;
+    e.preventDefault();
+    const url = new URL(a.href);
+    route(url.pathname.slice(1), url.searchParams.get('text') || '');
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(); });
+
+  // Simulate WhatsApp's startup delay, then handle /send?phone=…&text=…
+  setTimeout(() => {
+    renderShell();
+    const q = new URLSearchParams(location.search);
+    if (cfg.loggedIn && location.pathname === '/send' && q.get('phone')) route(q.get('phone'), q.get('text') || '');
+  }, 300);
+
+  window.__fake = { sentLog, openChat, closeChat };
+})();
+</script>
+</body>
+</html>

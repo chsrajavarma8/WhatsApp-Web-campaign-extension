@@ -134,7 +134,13 @@ popup / dashboard ──commands──▶ background.js (service worker, single 
 npm test          # runs tests/*.test.mjs with node:test (Node 20, 22 and later)
 ```
 
-The tests cover:
+Browser test (needs `npx playwright install chromium` once):
+
+```bash
+npm run test:e2e  # builds dist/, loads it in Chromium and runs a campaign against a fake WhatsApp page
+```
+
+The unit tests cover:
 
 - CSV parsing: quotes, embedded commas and newlines, BOM, `;`/tab delimiters, empty rows, duplicate headers, malformed files.
 - Column detection for many header variants, including guessing the phone column from its values.
