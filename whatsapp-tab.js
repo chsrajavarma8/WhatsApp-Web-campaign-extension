@@ -81,16 +81,44 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
     return fail(ERR.NO_RESPONSE, `Lost contact with the WhatsApp tab (${err?.message || err}).`);
   }
 
-  /** Reports whether WhatsApp Web is open, loaded and logged in. */
+  /**
+   * "Check connection": runs every check in order and reports exactly which
+   * one fails. `state` is the first problem found (or 'ready'); the UI turns
+   * it into a plain-language message and a button that fixes it.
+   * @returns {Promise<{state:string, label:string, tabId?:number, tabCount:number, checks:{id:string, ok:boolean|null}[]}>}
+   */
   async function getStatus() {
-    if (!online()) return { state: 'offline', label: 'No internet connection' };
+    const checks = [];
+    const add = (id, ok) => checks.push({ id, ok });
+    const done = (state, label, extra = {}) => {
+      // Checks after the first failure could not run: report them as unknown.
+      for (const id of ['internet', 'tab', 'connected', 'logged_in', 'this_window']) if (!checks.some((c) => c.id === id)) add(id, null);
+      return { state, label, checks, tabCount: extra.tabCount ?? 0, ...extra };
+    };
+
+    add('internet', online());
+    if (!online()) return done('offline', 'No internet connection');
+
+    const tabs = await chromeApi.tabs.query({ url: WA_URL_PATTERN });
     const tab = await findTab();
-    if (!tab) return { state: 'no_tab', label: 'WhatsApp Web is not open' };
+    add('tab', !!tab);
+    if (!tab) return done('no_tab', 'WhatsApp Web is not open');
+    const extra = { tabId: tab.id, tabCount: tabs.length };
+
     const p = await ping(tab.id);
-    if (!p) return { state: 'no_script', tabId: tab.id, label: 'Reload the WhatsApp tab to connect the extension' };
-    if (p.loginState === 'logged_in') return { state: 'ready', tabId: tab.id, label: 'Connected and logged in' };
-    if (p.loginState === 'qr') return { state: 'not_logged_in', tabId: tab.id, label: 'Scan the QR code to log in' };
-    return { state: 'loading', tabId: tab.id, label: 'WhatsApp Web is loading…' };
+    add('connected', !!p);
+    if (!p) return done('no_script', 'Reload the WhatsApp tab to connect the extension', extra);
+
+    add('logged_in', p.loginState === 'logged_in' ? true : p.loginState === 'qr' ? false : null);
+    if (p.loginState === 'qr') return done('not_logged_in', 'Scan the QR code to log in', extra);
+    if (p.loginState !== 'logged_in') {
+      if (p.elsewhere) return done('elsewhere', 'WhatsApp is open in another window', extra);
+      return done('loading', 'WhatsApp Web is loading…', extra);
+    }
+
+    add('this_window', !p.elsewhere);
+    if (p.elsewhere) return done('elsewhere', 'WhatsApp is open in another window', extra);
+    return done('ready', tabs.length > 1 ? 'Connected (more than one WhatsApp tab is open)' : 'Connected and logged in', extra);
   }
 
   async function openWhatsApp() {
@@ -131,6 +159,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
 
     const before = await ping(tab.id);
     if (before?.loginState === 'qr') return fail(ERR.NOT_LOGGED_IN, 'WhatsApp Web is not logged in. Scan the QR code, then resume.');
+    if (before?.elsewhere) return fail(ERR.WA_ELSEWHERE, 'WhatsApp is open in another window. Click "Use here" in the WhatsApp tab, then resume.');
     if (!shouldContinue()) return { aborted: true };
 
     // 1) Fast path: open the chat inside the loaded page (no reload).

@@ -132,7 +132,7 @@
     return [...out];
   }
 
-  /** Returns {el, text, hasButton, kind: 'invalid'|'loading'|'other'} for a visible popup. */
+  /** Returns {el, text, hasButton, kind: 'elsewhere'|'invalid'|'loading'|'other'} for a visible popup. */
   function getPopup() {
     const el = queryFirst(S.popup);
     if (!el) return null;
@@ -140,7 +140,8 @@
     const lower = text.toLowerCase();
     const hasButton = !!el.querySelector('button, [role="button"]');
     let kind = 'other';
-    if (HINTS.invalidNumber.some((h) => lower.includes(h))) kind = 'invalid';
+    if (HINTS.elsewhere.some((h) => lower.includes(h))) kind = 'elsewhere';
+    else if (HINTS.invalidNumber.some((h) => lower.includes(h))) kind = 'invalid';
     else if (HINTS.loading.some((h) => lower.includes(h))) kind = 'loading';
     return { el, text, hasButton, kind };
   }

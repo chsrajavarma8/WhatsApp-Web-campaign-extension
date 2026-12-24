@@ -183,7 +183,7 @@
   }
 
   const handlers = {
-    WA_PING: () => ({ ok: true, pageId: PAGE_ID, loginState: D.getLoginState(), online: navigator.onLine }),
+    WA_PING: () => ({ ok: true, pageId: PAGE_ID, loginState: D.getLoginState(), online: navigator.onLine, elsewhere: D.getPopup()?.kind === 'elsewhere' }),
     WA_PREPARE: prepare,
     WA_OPEN_CHAT: openChatFast,
     WA_SEND_NOW: sendNow,

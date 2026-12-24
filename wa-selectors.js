@@ -81,5 +81,7 @@ window.WA_TEXT_HINTS = Object.freeze({
     'no es válido', 'inválido', 'ungültig', 'non valido', 'invalide', 'tidak valid',
     'अमान्य', 'غير صالح', 'недействителен',
   ],
+  /** "WhatsApp is open in another window. Click 'Use here'…" */
+  elsewhere: ['use here', 'open in another window', 'यहां इस्तेमाल करें', 'ఇక్కడ ఉపయోగించండి'],
   loading: ['starting chat', 'loading', 'iniciando', 'cargando', 'chat wird', 'चैट शुरू'],
 });
