@@ -1,0 +1,542 @@
+{
+ "campaign": {
+  "contacts": [
+   {
+    "attempts": 1,
+    "duplicate": false,
+    "error": "",
+    "excluded": false,
+    "fields": {
+     "City": "Pune",
+     "Name": "Asha Rao",
+     "Phone": "+1 555 010 0001"
+    },
+    "id": "c1",
+    "invalid": false,
+    "isEmpty": false,
+    "issues": [],
+    "message": "Hi Asha Rao from Pune! *Offer* inside.",
+    "name": "Asha Rao",
+    "notOnWhatsApp": false,
+    "note": "",
+    "openedWith": "fast",
+    "phone": "15550100001",
+    "rawPhone": "+1 555 010 0001",
+    "row": 1,
+    "status": "Sent",
+    "timestamp": 1798137173844
+   },
+   {
+    "attempts": 1,
+    "duplicate": false,
+    "error": "",
+    "excluded": false,
+    "fields": {
+     "City": "Kochi",
+     "Name": "Ravi Kumar",
+     "Phone": "+1 555 010 0002"
+    },
+    "id": "c2",
+    "invalid": false,
+    "isEmpty": false,
+    "issues": [],
+    "message": "Hi Ravi Kumar from Kochi! *Offer* inside.",
+    "name": "Ravi Kumar",
+    "notOnWhatsApp": false,
+    "note": "",
+    "openedWith": "fast",
+    "phone": "15550100002",
+    "rawPhone": "+1 555 010 0002",
+    "row": 2,
+    "status": "Sent",
+    "timestamp": 1798137183830
+   },
+   {
+    "attempts": 1,
+    "duplicate": false,
+    "error": "Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+    "excluded": false,
+    "fields": {
+     "City": "Indore",
+     "Name": "Meera Iyer",
+     "Phone": "+1 555 010 0003"
+    },
+    "id": "c3",
+    "invalid": false,
+    "isEmpty": false,
+    "issues": [],
+    "message": "Hi Meera Iyer from Indore! *Offer* inside.",
+    "name": "Meera Iyer",
+    "notOnWhatsApp": true,
+    "note": "Number not on WhatsApp",
+    "phone": "15550100003",
+    "rawPhone": "+1 555 010 0003",
+    "row": 3,
+    "status": "Invalid Number",
+    "timestamp": 1798137192780
+   },
+   {
+    "attempts": 0,
+    "duplicate": false,
+    "error": "",
+    "excluded": false,
+    "fields": {
+     "City": "Chennai",
+     "Name": "Kiran Das",
+     "Phone": "+1 555 010 0004"
+    },
+    "id": "c4",
+    "invalid": false,
+    "isEmpty": false,
+    "issues": [],
+    "message": "",
+    "name": "Kiran Das",
+    "phone": "15550100004",
+    "rawPhone": "+1 555 010 0004",
+    "row": 4,
+    "status": "Pending",
+    "timestamp": null
+   },
+   {
+    "attempts": 0,
+    "duplicate": false,
+    "error": "",
+    "excluded": true,
+    "fields": {
+     "City": "",
+     "Name": "",
+     "Phone": ""
+    },
+    "id": "c5",
+    "invalid": false,
+    "isEmpty": true,
+    "issues": [
+     {
+      "code": "empty_row",
+      "message": "Empty row"
+     }
+    ],
+    "message": "",
+    "name": "",
+    "phone": "",
+    "rawPhone": "",
+    "row": 5,
+    "status": "Skipped",
+    "timestamp": null
+   },
+   {
+    "attempts": 0,
+    "duplicate": false,
+    "error": "",
+    "excluded": false,
+    "fields": {
+     "City": "Pune",
+     "Name": "Sam Lee",
+     "Phone": "12345"
+    },
+    "id": "c6",
+    "invalid": true,
+    "isEmpty": false,
+    "issues": [
+     {
+      "code": "invalid_phone",
+      "message": "Must be 8–15 digits including the country code (got 5)"
+     }
+    ],
+    "message": "",
+    "name": "Sam Lee",
+    "phone": "",
+    "rawPhone": "12345",
+    "row": 6,
+    "status": "Invalid Number",
+    "timestamp": null
+   }
+  ],
+  "currentContactId": null,
+  "finishedAt": null,
+  "id": "my1wg1kz-7zalkr",
+  "lastError": "",
+  "log": [
+   {
+    "id": "my1wg250-ib2x1r",
+    "level": "info",
+    "text": "Loaded 6 rows from customers.csv.",
+    "ts": 1798137172692
+   },
+   {
+    "id": "my1wg26i-3yz8fc",
+    "level": "info",
+    "text": "Campaign started: 4 contacts to message.",
+    "ts": 1798137172746
+   },
+   {
+    "contactId": "c1",
+    "error": "",
+    "id": "my1wg310-cf4gqy",
+    "level": "success",
+    "message": "Hi Asha Rao from Pune! *Offer* inside.",
+    "name": "Asha Rao",
+    "note": "",
+    "phone": "15550100001",
+    "status": "Sent",
+    "text": "Sent to Asha Rao (opened without reload).",
+    "ts": 1798137173844
+   },
+   {
+    "contactId": "c2",
+    "error": "",
+    "id": "my1wgaqe-c1pyq8",
+    "level": "success",
+    "message": "Hi Ravi Kumar from Kochi! *Offer* inside.",
+    "name": "Ravi Kumar",
+    "note": "",
+    "phone": "15550100002",
+    "status": "Sent",
+    "text": "Sent to Ravi Kumar (opened without reload).",
+    "ts": 1798137183830
+   },
+   {
+    "contactId": "c3",
+    "error": "Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+    "id": "my1wghn0-v7xyhs",
+    "level": "error",
+    "message": "Hi Meera Iyer from Indore! *Offer* inside.",
+    "name": "Meera Iyer",
+    "note": "Number not on WhatsApp",
+    "phone": "15550100003",
+    "status": "Invalid Number",
+    "text": "Invalid Number: Meera Iyer: Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+    "ts": 1798137192780
+   },
+   {
+    "id": "my1wghnx-acbaah",
+    "level": "info",
+    "text": "Campaign paused.",
+    "ts": 1798137192813
+   }
+  ],
+  "name": "Diwali offer",
+  "pace": {
+   "lastFinishedAt": 1798137192782,
+   "lastSent": false,
+   "lastStartedAt": 1798137192774,
+   "skip": false
+  },
+  "sessionSent": 2,
+  "settings": {
+   "chatLoadTimeout": 45,
+   "delayBeforeOpen": 0,
+   "delayBeforeSend": 0,
+   "delayBetween": 10,
+   "focusWhatsAppTab": true,
+   "maxPerSession": 50,
+   "openMode": "fast"
+  },
+  "source": {
+   "defaultCountryCode": "",
+   "fileName": "customers.csv",
+   "headers": [
+    "Name",
+    "Phone",
+    "City"
+   ],
+   "nameColumn": "Name",
+   "phoneColumn": "Phone",
+   "skipDuplicates": true
+  },
+  "startedAt": 1798137172746,
+  "status": "paused",
+  "template": "Hi {Name} from {City}! *Offer* inside.",
+  "updatedAt": 1798137193289,
+  "waitingUntil": null
+ },
+ "drafts": [
+  {
+   "campaign": {
+    "contacts": [
+     {
+      "attempts": 1,
+      "duplicate": false,
+      "error": "",
+      "excluded": false,
+      "fields": {
+       "City": "Pune",
+       "Name": "Asha Rao",
+       "Phone": "+1 555 010 0001"
+      },
+      "id": "c1",
+      "invalid": false,
+      "isEmpty": false,
+      "issues": [],
+      "message": "Hi Asha Rao from Pune! *Offer* inside.",
+      "name": "Asha Rao",
+      "notOnWhatsApp": false,
+      "note": "",
+      "openedWith": "fast",
+      "phone": "15550100001",
+      "rawPhone": "+1 555 010 0001",
+      "row": 1,
+      "status": "Sent",
+      "timestamp": 1798137173844
+     },
+     {
+      "attempts": 1,
+      "duplicate": false,
+      "error": "",
+      "excluded": false,
+      "fields": {
+       "City": "Kochi",
+       "Name": "Ravi Kumar",
+       "Phone": "+1 555 010 0002"
+      },
+      "id": "c2",
+      "invalid": false,
+      "isEmpty": false,
+      "issues": [],
+      "message": "Hi Ravi Kumar from Kochi! *Offer* inside.",
+      "name": "Ravi Kumar",
+      "notOnWhatsApp": false,
+      "note": "",
+      "openedWith": "fast",
+      "phone": "15550100002",
+      "rawPhone": "+1 555 010 0002",
+      "row": 2,
+      "status": "Sent",
+      "timestamp": 1798137183830
+     },
+     {
+      "attempts": 1,
+      "duplicate": false,
+      "error": "Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+      "excluded": false,
+      "fields": {
+       "City": "Indore",
+       "Name": "Meera Iyer",
+       "Phone": "+1 555 010 0003"
+      },
+      "id": "c3",
+      "invalid": false,
+      "isEmpty": false,
+      "issues": [],
+      "message": "Hi Meera Iyer from Indore! *Offer* inside.",
+      "name": "Meera Iyer",
+      "notOnWhatsApp": true,
+      "note": "Number not on WhatsApp",
+      "phone": "15550100003",
+      "rawPhone": "+1 555 010 0003",
+      "row": 3,
+      "status": "Invalid Number",
+      "timestamp": 1798137192780
+     },
+     {
+      "attempts": 0,
+      "duplicate": false,
+      "error": "",
+      "excluded": false,
+      "fields": {
+       "City": "Chennai",
+       "Name": "Kiran Das",
+       "Phone": "+1 555 010 0004"
+      },
+      "id": "c4",
+      "invalid": false,
+      "isEmpty": false,
+      "issues": [],
+      "message": "",
+      "name": "Kiran Das",
+      "phone": "15550100004",
+      "rawPhone": "+1 555 010 0004",
+      "row": 4,
+      "status": "Pending",
+      "timestamp": null
+     },
+     {
+      "attempts": 0,
+      "duplicate": false,
+      "error": "",
+      "excluded": true,
+      "fields": {
+       "City": "",
+       "Name": "",
+       "Phone": ""
+      },
+      "id": "c5",
+      "invalid": false,
+      "isEmpty": true,
+      "issues": [
+       {
+        "code": "empty_row",
+        "message": "Empty row"
+       }
+      ],
+      "message": "",
+      "name": "",
+      "phone": "",
+      "rawPhone": "",
+      "row": 5,
+      "status": "Skipped",
+      "timestamp": null
+     },
+     {
+      "attempts": 0,
+      "duplicate": false,
+      "error": "",
+      "excluded": false,
+      "fields": {
+       "City": "Pune",
+       "Name": "Sam Lee",
+       "Phone": "12345"
+      },
+      "id": "c6",
+      "invalid": true,
+      "isEmpty": false,
+      "issues": [
+       {
+        "code": "invalid_phone",
+        "message": "Must be 8–15 digits including the country code (got 5)"
+       }
+      ],
+      "message": "",
+      "name": "Sam Lee",
+      "phone": "",
+      "rawPhone": "12345",
+      "row": 6,
+      "status": "Invalid Number",
+      "timestamp": null
+     }
+    ],
+    "currentContactId": null,
+    "finishedAt": null,
+    "id": "my1wg1kz-7zalkr",
+    "lastError": "",
+    "log": [
+     {
+      "id": "my1wg250-ib2x1r",
+      "level": "info",
+      "text": "Loaded 6 rows from customers.csv.",
+      "ts": 1798137172692
+     },
+     {
+      "id": "my1wg26i-3yz8fc",
+      "level": "info",
+      "text": "Campaign started: 4 contacts to message.",
+      "ts": 1798137172746
+     },
+     {
+      "contactId": "c1",
+      "error": "",
+      "id": "my1wg310-cf4gqy",
+      "level": "success",
+      "message": "Hi Asha Rao from Pune! *Offer* inside.",
+      "name": "Asha Rao",
+      "note": "",
+      "phone": "15550100001",
+      "status": "Sent",
+      "text": "Sent to Asha Rao (opened without reload).",
+      "ts": 1798137173844
+     },
+     {
+      "contactId": "c2",
+      "error": "",
+      "id": "my1wgaqe-c1pyq8",
+      "level": "success",
+      "message": "Hi Ravi Kumar from Kochi! *Offer* inside.",
+      "name": "Ravi Kumar",
+      "note": "",
+      "phone": "15550100002",
+      "status": "Sent",
+      "text": "Sent to Ravi Kumar (opened without reload).",
+      "ts": 1798137183830
+     },
+     {
+      "contactId": "c3",
+      "error": "Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+      "id": "my1wghn0-v7xyhs",
+      "level": "error",
+      "message": "Hi Meera Iyer from Indore! *Offer* inside.",
+      "name": "Meera Iyer",
+      "note": "Number not on WhatsApp",
+      "phone": "15550100003",
+      "status": "Invalid Number",
+      "text": "Invalid Number: Meera Iyer: Number not on WhatsApp or invalid (Phone number shared via url is invalid. OK)",
+      "ts": 1798137192780
+     },
+     {
+      "id": "my1wghnx-acbaah",
+      "level": "info",
+      "text": "Campaign paused.",
+      "ts": 1798137192813
+     }
+    ],
+    "name": "Diwali offer",
+    "pace": {
+     "lastFinishedAt": 1798137192782,
+     "lastSent": false,
+     "lastStartedAt": 1798137192774,
+     "skip": false
+    },
+    "sessionSent": 2,
+    "settings": {
+     "chatLoadTimeout": 45,
+     "delayBeforeOpen": 0,
+     "delayBeforeSend": 0,
+     "delayBetween": 10,
+     "focusWhatsAppTab": true,
+     "maxPerSession": 50,
+     "openMode": "fast"
+    },
+    "source": {
+     "defaultCountryCode": "",
+     "fileName": "customers.csv",
+     "headers": [
+      "Name",
+      "Phone",
+      "City"
+     ],
+     "nameColumn": "Name",
+     "phoneColumn": "Phone",
+     "skipDuplicates": true
+    },
+    "startedAt": 1798137172746,
+    "status": "paused",
+    "template": "Hi {Name} from {City}! *Offer* inside.",
+    "updatedAt": 1798137193289,
+    "waitingUntil": null
+   },
+   "contactCount": 6,
+   "id": "my1wgiu5-ivbf27",
+   "name": "Old draft from 1.1",
+   "savedAt": 1798137194333
+  }
+ ],
+ "templates": [
+  {
+   "body": "Hello {Name}, thank you for connecting with us!",
+   "createdAt": 1798137171972,
+   "id": "my1wg1l0-8le1ck",
+   "name": "Thank you",
+   "updatedAt": 1798137171972
+  },
+  {
+   "body": "Hi {Name}, your appointment is confirmed for {Date|the scheduled date}.",
+   "createdAt": 1798137171972,
+   "id": "my1wg1l0-xmhfuc",
+   "name": "Appointment confirmation",
+   "updatedAt": 1798137171972
+  },
+  {
+   "body": "Dear {Name}, we have an update regarding your order {OrderID}.",
+   "createdAt": 1798137171972,
+   "id": "my1wg1l0-834k6p",
+   "name": "Order update",
+   "updatedAt": 1798137171972
+  },
+  {
+   "body": "Happy festival, {Name}!",
+   "createdAt": 1798137194337,
+   "id": "my1wgiu9-ju08mz",
+   "name": "Festival greeting",
+   "updatedAt": 1798137194337
+  }
+ ]
+}

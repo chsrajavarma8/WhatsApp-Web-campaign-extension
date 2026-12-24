@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Browser test for upgrading: real data saved by version 1.1.0 (a paused campaign, a draft, saved messages) opens in this version with nothing lost, and Resume only messages people still waiting.
 - Open-source files: MIT license, privacy policy, security policy, contributing guide, issue templates, and Chrome Web Store listing text (`docs/store-listing.md`).
 - Release workflow: pushing a version tag tests, builds and attaches the extension zip to a GitHub release.
 - The extension's name and description in Chrome follow the browser language (English, Hindi, Telugu).
