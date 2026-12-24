@@ -18,11 +18,14 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Check the tag matches manifest.json
-        run: test "v$(node -p "require('./manifest.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          test "v$(node -p "require('./manifest.json').version")" = "$GITHUB_REF_NAME"
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test.mjs e2e
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/*.zip --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md for what changed. Install: unzip, then chrome://extensions → Developer mode → Load unpacked."
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.zip --title "$GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md for what changed. To install, unzip it, open chrome://extensions, turn on Developer mode and choose Load unpacked."
