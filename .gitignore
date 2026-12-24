@@ -1,6 +1,8 @@
 node_modules/
 .playwright-mcp/
+dist/
 release/
+test-results/
 *.log
 .DS_Store
 Thumbs.db

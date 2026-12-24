@@ -27,7 +27,7 @@ A Chrome extension (Manifest V3) that sends **personalized** messages to **conse
 
 ## Installation (Developer Mode)
 
-1. Build the extension: `npm run build` (needs Node 18+; runs the tests, then creates `dist/` and `release/wa-campaign-sender-<version>.zip`).
+1. Build the extension: `npm run build` (needs Node 20+; runs the tests, then creates `dist/` and `release/wa-campaign-sender-<version>.zip`).
 2. Open **`chrome://extensions`** in Chrome (or Edge / Brave, Chromium 116+).
 3. Turn on **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select the **`dist`** folder.
@@ -131,10 +131,10 @@ popup / dashboard ──commands──▶ background.js (service worker, single 
 ## Testing
 
 ```bash
-npm test          # or: node --test tests/
+npm test          # runs tests/*.test.mjs with node:test (Node 20, 22 and later)
 ```
 
-34 tests cover:
+The tests cover:
 
 - CSV parsing: quotes, embedded commas and newlines, BOM, `;`/tab delimiters, empty rows, duplicate headers, malformed files.
 - Column detection for many header variants, including guessing the phone column from its values.
