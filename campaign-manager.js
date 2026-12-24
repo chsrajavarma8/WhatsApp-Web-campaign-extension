@@ -37,6 +37,7 @@ export function createEmptyCampaign() {
     pace: { lastStartedAt: 0, lastFinishedAt: 0, lastSent: false, skip: false },
     sessionSent: 0,
     lastError: '',
+    lastErrorCode: '',
     startedAt: null,
     finishedAt: null,
     updatedAt: Date.now(),
@@ -127,9 +128,10 @@ export const isEligible = (contact) =>
 
 export function computeStats(campaign) {
   const contacts = campaign?.contacts ?? [];
-  const s = { total: contacts.length, sent: 0, pending: 0, failed: 0, invalid: 0, skipped: 0 };
+  const s = { total: contacts.length, sent: 0, pending: 0, failed: 0, invalid: 0, skipped: 0, unconfirmed: 0 };
   for (const c of contacts) {
     if (c.status === STATUS.SENT) s.sent++;
+    else if (c.status === STATUS.UNCONFIRMED) s.unconfirmed++;
     else if (c.status === STATUS.FAILED) s.failed++;
     else if (c.status === STATUS.INVALID) s.invalid++;
     else if (c.status === STATUS.SKIPPED) s.skipped++;
@@ -141,8 +143,18 @@ export function computeStats(campaign) {
 }
 
 export function resetContactsProgress(contacts) {
-  return contacts.map((c) => ({ ...c, status: initialStatus(c), error: '', note: '', notOnWhatsApp: false, message: '', timestamp: null, attempts: 0 }));
+  return contacts.map((c) => ({ ...c, status: initialStatus(c), stage: '', error: '', note: '', notOnWhatsApp: false, message: '', timestamp: null, attempts: 0 }));
 }
+
+/**
+ * Status for a contact found mid-send after a crash, reload or closed tab.
+ * Only a contact that never reached the Send click may be queued again.
+ */
+function interruptedStatus(contact, queueAgainAs) {
+  return contact.stage === 'opening' ? queueAgainAs : STATUS.UNCONFIRMED;
+}
+
+const UNCONFIRMED_NOTE = 'Could not confirm whether this message was sent. Check the chat in WhatsApp.';
 
 /* ------------------------------------------------------------------ */
 /* Runner                                                              */
@@ -194,7 +206,13 @@ export class CampaignRunner {
     let changed = false;
     for (const contact of c.contacts) {
       if (contact.status === STATUS.PROCESSING) {
-        contact.status = c.status === RUNNING && !browserRestarted ? STATUS.PENDING : STATUS.PAUSED;
+        contact.status = interruptedStatus(contact, c.status === RUNNING && !browserRestarted ? STATUS.PENDING : STATUS.PAUSED);
+        if (contact.status === STATUS.UNCONFIRMED) {
+          contact.note = UNCONFIRMED_NOTE;
+          contact.timestamp = this.now();
+          this._log({ level: 'warn', contactId: contact.id, name: contact.name, phone: contact.phone, status: STATUS.UNCONFIRMED, text: `Interrupted while sending to ${contact.name || contact.phone}. It will not be sent again automatically; check WhatsApp.` });
+        }
+        contact.stage = '';
         changed = true;
       }
     }
@@ -267,7 +285,10 @@ export class CampaignRunner {
     loaded.status = loaded.status === RUNNING ? PAUSED : loaded.status;
     loaded.currentContactId = null;
     loaded.waitingUntil = null;
-    for (const contact of loaded.contacts) if (contact.status === STATUS.PROCESSING) contact.status = STATUS.PAUSED;
+    for (const contact of loaded.contacts) {
+      if (contact.status === STATUS.PROCESSING) contact.status = interruptedStatus(contact, STATUS.PAUSED);
+      contact.stage = '';
+    }
     this.campaign = loaded;
     this._log({ level: 'info', text: `Draft "${loaded.name}" loaded.` });
     await this._save();
@@ -289,6 +310,7 @@ export class CampaignRunner {
     c.status = RUNNING;
     c.sessionSent = 0;
     c.lastError = '';
+    c.lastErrorCode = '';
     c.startedAt = c.startedAt || this.now();
     c.finishedAt = null;
     this._consecutiveInfraErrors = 0;
@@ -319,6 +341,7 @@ export class CampaignRunner {
     c.status = RUNNING;
     c.sessionSent = 0;
     c.lastError = '';
+    c.lastErrorCode = '';
     this._consecutiveInfraErrors = 0;
     this.driver.resetFastMode?.(); // give fast (no-reload) mode a fresh chance each run
     this._log({ level: 'info', text: 'Campaign resumed.' });
@@ -378,6 +401,28 @@ export class CampaignRunner {
     this._log({ level: 'info', text: `${count} failed contacts queued for retry. Press Start/Resume to send.` });
     await this._save();
     return { count };
+  }
+
+  /**
+   * Settles contacts whose send could not be confirmed, after the user checked
+   * WhatsApp: `sent` true marks them Sent, false queues them to send again.
+   */
+  async resolveUnconfirmed(ids, sent) {
+    this._assertNotRunning('changing contacts');
+    let changed = 0;
+    for (const contact of this.campaign.contacts) {
+      if (!ids.includes(contact.id) || contact.status !== STATUS.UNCONFIRMED) continue;
+      contact.status = sent ? STATUS.SENT : STATUS.PENDING;
+      contact.note = sent ? 'Marked as sent after checking WhatsApp' : '';
+      contact.error = '';
+      changed++;
+    }
+    if (changed) {
+      if (!sent && this.campaign.status === COMPLETED) this.campaign.status = STOPPED;
+      this._log({ level: 'info', text: `${changed} unconfirmed contact${changed > 1 ? 's' : ''} marked as ${sent ? 'sent' : 'not sent (will be sent again)'}.` });
+      await this._save();
+    }
+    return { changed };
   }
 
   /**
@@ -459,6 +504,7 @@ export class CampaignRunner {
     c.status = IDLE;
     c.sessionSent = 0;
     c.lastError = '';
+    c.lastErrorCode = '';
     c.currentContactId = null;
     c.waitingUntil = null;
     c.pace = { lastStartedAt: 0, lastFinishedAt: 0, lastSent: false, skip: false };
@@ -580,6 +626,7 @@ export class CampaignRunner {
   async _processContact(contact) {
     const c = this.campaign;
     contact.status = STATUS.PROCESSING;
+    contact.stage = 'opening'; // nothing can have been sent yet
     contact.error = '';
     contact.note = '';
     contact.notOnWhatsApp = false;
@@ -600,9 +647,15 @@ export class CampaignRunner {
         settings: c.settings,
         shouldContinue: () => this.campaign.status === RUNNING,
         wait: (seconds) => this._wait(seconds),
+        // Saved before the click: if anything goes wrong from here on (crash,
+        // closed tab), recovery marks the contact Unconfirmed, never Pending.
+        onBeforeSend: async () => {
+          contact.stage = 'sending';
+          await this._save();
+        },
       });
     } catch (err) {
-      result = { ok: false, code: ERR.UNKNOWN, error: err?.message || String(err) };
+      result = { ok: false, code: ERR.UNKNOWN, error: err?.message || String(err), maybeSent: contact.stage === 'sending' };
     }
 
     if (result?.aborted) return this._interrupted(contact);
@@ -615,20 +668,34 @@ export class CampaignRunner {
       this._consecutiveInfraErrors = 0;
       c.sessionSent++;
       contact.openedWith = result.method || '';
-      if (result.verified === false) notes.push('Chat title did not match the number; please verify');
       if (result.pendingDelivery) notes.push('Queued in WhatsApp (clock icon) when recorded');
       return this._finish(contact, STATUS.SENT, '', notes.join('; '));
     }
 
     const code = result?.code || ERR.UNKNOWN;
     const error = result?.error || 'Unknown error';
+    contact.errorCode = code;
+
+    if (result?.maybeSent) {
+      await this._finish(contact, STATUS.UNCONFIRMED, error, UNCONFIRMED_NOTE);
+      if (FATAL_ERRORS.includes(code) || INFRA_ERRORS.includes(code)) {
+        c.status = PAUSED;
+        c.lastError = `${error} The message to ${contact.name || '+' + contact.phone} may or may not have been sent; it will not be sent again automatically.`;
+        c.lastErrorCode = code;
+        this._log({ level: 'error', text: c.lastError });
+        await this._save();
+      }
+      return;
+    }
 
     if (FATAL_ERRORS.includes(code)) {
       contact.status = STATUS.PENDING;
+      contact.stage = '';
       contact.attempts = Math.max(0, contact.attempts - 1);
       c.status = PAUSED;
       c.currentContactId = null;
       c.lastError = error;
+      c.lastErrorCode = code;
       this._log({ level: 'error', contactId: contact.id, name: contact.name, phone: contact.phone, status: 'Campaign paused', error, text: `Campaign paused: ${error}` });
       await this._save();
       return;
@@ -647,6 +714,7 @@ export class CampaignRunner {
 
     if (this._consecutiveInfraErrors >= MAX_CONSECUTIVE_INFRA_ERRORS && c.status === RUNNING) {
       c.status = PAUSED;
+      c.lastErrorCode = 'REPEATED_FAILURES';
       c.lastError = `${this._consecutiveInfraErrors} messages in a row failed (${error}). WhatsApp Web may be slow or its layout may have changed. Check the WhatsApp tab, then Resume.`;
       this._consecutiveInfraErrors = 0;
       this._log({ level: 'error', text: c.lastError });
@@ -657,6 +725,7 @@ export class CampaignRunner {
   async _interrupted(contact) {
     const c = this.campaign;
     contact.status = c.status === PAUSED ? STATUS.PAUSED : STATUS.PENDING;
+    contact.stage = '';
     contact.attempts = Math.max(0, (contact.attempts || 1) - 1);
     c.currentContactId = null;
     this._log({ level: 'info', contactId: contact.id, name: contact.name, phone: contact.phone, text: `Stopped before sending to ${contact.name || contact.phone}.` });
@@ -666,7 +735,9 @@ export class CampaignRunner {
   async _finish(contact, status, error, note = '') {
     const c = this.campaign;
     contact.status = status;
+    contact.stage = '';
     contact.error = error || '';
+    if (status === STATUS.SENT) contact.errorCode = '';
     contact.note = note;
     contact.timestamp = this.now();
     c.currentContactId = null;

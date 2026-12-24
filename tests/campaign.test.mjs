@@ -86,7 +86,7 @@ test('sends to every contact sequentially with personalized messages', async () 
   const saved = store.peek();
   assert.equal(saved.status, CAMPAIGN_STATE.COMPLETED);
   assert.ok(saved.contacts.every((c) => c.status === STATUS.SENT && c.timestamp));
-  assert.deepEqual(computeStats(saved), { total: 4, sent: 4, pending: 0, failed: 0, invalid: 0, skipped: 0, processed: 4, percent: 100 });
+  assert.deepEqual(computeStats(saved), { total: 4, sent: 4, pending: 0, failed: 0, invalid: 0, skipped: 0, unconfirmed: 0, processed: 4, percent: 100 });
 });
 
 test('records per-contact errors and continues with the next contact', async () => {
@@ -255,7 +255,7 @@ test('skipped / invalid / excluded contacts are never sent', async () => {
   await runner.start();
   await runner.whenIdle();
   assert.deepEqual(driver.sent.map((s) => s.phone), ['919876543210']);
-  assert.deepEqual(computeStats(store.peek()), { total: 5, sent: 1, pending: 0, failed: 0, invalid: 1, skipped: 3, processed: 5, percent: 100 });
+  assert.deepEqual(computeStats(store.peek()), { total: 5, sent: 1, pending: 0, failed: 0, invalid: 1, skipped: 3, unconfirmed: 0, processed: 5, percent: 100 });
 });
 
 test('retryFailed re-queues only failed contacts; reset clears everything', async () => {
@@ -299,6 +299,7 @@ test('browser restart while running leaves the campaign paused; SW restart conti
   campaign.status = CAMPAIGN_STATE.RUNNING;
   campaign.contacts[0].status = STATUS.SENT;
   campaign.contacts[1].status = STATUS.PROCESSING;
+  campaign.contacts[1].stage = 'opening'; // crashed before the Send click
 
   const d1 = makeDriver();
   const a = await runnerFor(structuredClone(campaign), d1);

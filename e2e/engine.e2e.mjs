@@ -1,26 +1,13 @@
 // Browser test: the real extension sends a campaign through the fake WhatsApp page.
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, sentMessages, call, until } from './harness.mjs';
+import { launch, sentMessages, call, until, loadCsv } from './harness.mjs';
 
 let h;
 before(async () => {
   h = await launch({ fake: { invalid: ['918765432109'] } });
 });
 after(async () => h?.close());
-
-/** Loads contacts from CSV text via the same modules the dashboard uses. */
-async function loadCsv(page, csv, template, settings = {}) {
-  await page.evaluate(async ([text, tpl, set]) => {
-    const { parseCSV } = await import('./csv-parser.js');
-    const { detectColumns, buildContacts } = await import('./contacts.js');
-    const parsed = parseCSV(text);
-    const cols = detectColumns(parsed.headers, parsed.records);
-    const source = { fileName: 'test.csv', headers: parsed.headers, ...cols };
-    await chrome.runtime.sendMessage({ type: 'LOAD_CONTACTS', contacts: buildContacts(parsed.records, source), source });
-    await chrome.runtime.sendMessage({ type: 'UPDATE_SETUP', patch: { template: tpl, settings: set } });
-  }, [csv, template, settings]);
-}
 
 const campaign = (page) => call(page, 'GET_STATE').then((r) => r.campaign);
 

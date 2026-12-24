@@ -90,17 +90,21 @@
     document.getElementById('main-wrap').append(main);
   }
 
-  function addBubble(text) {
-    document.querySelector('#main .msgs').append(el('div', { class: 'message-out', 'data-id': `true_${chatPhone}@c.us_${Date.now()}` }, el('span', { text })));
+  function addBubble(text, phone = chatPhone) {
+    if (phone !== chatPhone) return; // that chat is no longer on screen
+    document.querySelector('#main .msgs').append(el('div', { class: 'message-out', 'data-id': `true_${phone}@c.us_${Date.now()}` }, el('span', { text })));
   }
 
+  // Like WhatsApp, the message belongs to the chat it was sent from, even if
+  // the screen changes before the bubble appears.
   function send(composer) {
     const text = composer.innerText.replace(/\n$/, '');
     if (!text.trim() || cfg.ignoreSend) return;
+    const phone = chatPhone;
     setTimeout(() => {
       composer.textContent = '';
-      addBubble(text);
-      record({ phone: chatPhone, text });
+      addBubble(text, phone);
+      record({ phone, text });
     }, cfg.sendDelayMs);
   }
 
@@ -112,10 +116,11 @@
         caption,
         el('div', { role: 'button', 'aria-label': 'Send', tabindex: '0', onclick: () => {
           const text = caption.innerText.trim();
+          const phone = chatPhone;
           setTimeout(() => {
             box.remove();
-            addBubble(`[${file.name}] ${text}`);
-            record({ phone: chatPhone, text, file: { name: file.name, type: file.type, size: file.size } });
+            addBubble(`[${file.name}] ${text}`, phone);
+            record({ phone, text, file: { name: file.name, type: file.type, size: file.size } });
           }, cfg.sendDelayMs);
         } }, el('span', { 'data-icon': 'send', text: 'Send' }))));
     caption.addEventListener('paste', (e) => {

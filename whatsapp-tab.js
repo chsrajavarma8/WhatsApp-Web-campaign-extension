@@ -116,9 +116,13 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
 
   /**
    * Opens the chat for `phone` and sends `message`.
-   * @returns {Promise<{ok:boolean, code?:string, error?:string, aborted?:boolean, verified?:boolean|null, pendingDelivery?:boolean}>}
+   * `onBeforeSend` runs (and is awaited) just before Send is clicked, so the
+   * caller can record that a send may happen. Any unclear failure after that
+   * point is reported with `maybeSent: true` and must never be retried
+   * automatically.
+   * @returns {Promise<{ok:boolean, code?:string, error?:string, aborted?:boolean, maybeSent?:boolean, verified?:boolean|null, pendingDelivery?:boolean}>}
    */
-  async function sendMessage({ phone, message, settings, shouldContinue, wait }) {
+  async function sendMessage({ phone, message, settings, shouldContinue, wait, onBeforeSend }) {
     const timeoutMs = (settings?.chatLoadTimeout ?? 45) * 1000;
 
     if (!online()) return fail(ERR.OFFLINE, 'Internet connection unavailable.');
@@ -160,14 +164,26 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
 
     if (!shouldContinue()) return { aborted: true };
     if (!(await wait(settings?.delayBeforeSend ?? 0))) return { aborted: true };
+    if (!shouldContinue()) return { aborted: true };
 
+    await onBeforeSend?.();
     let sent;
     try {
-      sent = await withTimeout(chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.SEND_NOW, message }), 45000);
+      sent = await withTimeout(
+        chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.SEND_NOW, message, phone, chatTitle: prep.chatTitle }),
+        45000
+      );
     } catch (err) {
-      return mapError(err, tab.id);
+      // The click may or may not have happened.
+      return { ...(await mapError(err, tab.id)), maybeSent: true };
     }
-    if (!sent?.ok) return fail(sent?.code || ERR.SEND_FAILED, sent?.error || 'Message could not be sent.');
+    if (!sent) return { ...fail(ERR.NO_RESPONSE, 'No answer from the WhatsApp tab after sending.'), maybeSent: true };
+    // Failures the content script reports are decided before the click or prove
+    // the text never left the box; only an unexpected exception is unclear.
+    if (!sent.ok) {
+      const r = fail(sent.code || ERR.SEND_FAILED, sent.error || 'Message could not be sent.');
+      return sent.code === ERR.UNKNOWN ? { ...r, maybeSent: true } : r;
+    }
 
     return { ok: true, method, verified: prep.verified, chatTitle: prep.chatTitle, pendingDelivery: !!sent.pendingDelivery };
   }

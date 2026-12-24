@@ -19,12 +19,27 @@
   const PAGE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const fail = (code, error) => ({ ok: false, code, error });
 
-  function verifyRecipient(phone) {
-    const title = D.getChatTitle();
-    const digits = title.replace(/\D/g, '');
-    // Unsaved numbers show the number as the title; saved contacts show a name.
-    if (digits.length >= 7) return { verified: phone.endsWith(digits.slice(-7)), chatTitle: title };
-    return { verified: null, chatTitle: title };
+  /**
+   * Checks that the open chat belongs to `phone`. Never guesses in favour of
+   * sending: any evidence of a different number blocks the send.
+   *  - Unsaved numbers show the number as the chat title: it must match.
+   *  - Message rows carry the chat id (…919876543210@c.us…): it must match.
+   *  - A saved contact with no messages has neither; the chat was opened
+   *    fresh for this number (previous chat closed or page reloaded), so the
+   *    open chat can only be this one.
+   * @returns {{ok:true, verified:boolean|null, chatTitle:string} | {ok:false, code:string, error:string}}
+   */
+  function checkRecipient(phone) {
+    const chatTitle = D.getChatTitle();
+    const sameNumber = (a, b) => a === b || (a.length >= 8 && b.length >= 8 && (a.endsWith(b) || b.endsWith(a)));
+    const wrong = (shown) => fail('WRONG_CHAT', `The open chat is ${shown}, not +${phone}. Nothing was sent.`);
+    if (/^[+\d\s\-().]+$/.test(chatTitle)) {
+      const digits = chatTitle.replace(/\D/g, '');
+      if (digits.length >= 7) return sameNumber(digits, phone) ? { ok: true, verified: true, chatTitle } : wrong(chatTitle);
+    }
+    const ids = D.getChatNumbers();
+    if (ids.length) return ids.some((n) => sameNumber(n, phone)) ? { ok: true, verified: true, chatTitle } : wrong(`+${ids[0]}`);
+    return { ok: true, verified: null, chatTitle };
   }
 
   /** Returns a failure object, or null when WhatsApp is loaded and logged in. */
@@ -126,10 +141,22 @@
       const ok = await D.insertText(composer, message);
       if (!ok) return fail('COMPOSER_INSERT_FAILED', 'Could not place the message in the message box.');
     }
-    return { ok: true, ...verifyRecipient(phone) };
+    return checkRecipient(phone);
   }
 
-  async function sendNow({ message }) {
+  /**
+   * Clicks Send. First re-checks that the same chat is still open (the user
+   * may have clicked another chat during the delay before sending).
+   * Every failure returned before the click means nothing was sent.
+   */
+  async function sendNow({ message, phone, chatTitle }) {
+    if (phone) {
+      const check = checkRecipient(phone);
+      if (!check.ok) return check;
+      if (chatTitle !== undefined && check.chatTitle !== chatTitle) {
+        return fail('WRONG_CHAT', `A different chat (${check.chatTitle || 'unknown'}) was opened before sending. Nothing was sent.`);
+      }
+    }
     const composer = D.getComposer();
     if (!composer) return fail('COMPOSER_UNAVAILABLE', 'Message box disappeared before sending.');
     if (!D.sameText(D.readText(composer), message)) {

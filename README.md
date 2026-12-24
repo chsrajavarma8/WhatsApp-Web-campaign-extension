@@ -102,6 +102,8 @@ popup / dashboard ──commands──▶ background.js (service worker, single 
 
 - **Fast mode (default):** each chat is opened *inside the already-loaded WhatsApp page*, with no reload, by closing the current chat and clicking a `wa.me/<number>` link, the same as clicking a number link in a message. If WhatsApp does not handle it, that contact automatically falls back to **reload mode**: WhatsApp's own click-to-chat URL (`/send?phone=…`), which reloads the page. After 2 consecutive misses, the rest of the run uses reload. Choose between the two in **Settings → How to open each chat**; the Activity Log says which method opened each chat. No unofficial WhatsApp APIs are used.
 - The background worker saves state after every step. If Chrome stops the worker, it picks up where it left off. After a full browser restart, a running campaign is **paused** (never resumed silently).
+- **Right recipient only:** before clicking Send the extension checks that the open chat is the contact's number (chat title and chat id). If it is not, nothing is sent and the campaign pauses.
+- **No double messages:** a "sending" stage is saved just before Send is clicked. If the browser, extension or tab stops after that point, the contact is marked **Unconfirmed** and is never sent again automatically; check WhatsApp and mark it as sent or send again.
 - Errors that aren't the contact's fault (not logged in, tab closed, offline, WhatsApp not loading) **pause** the campaign and keep the contact Pending. Three consecutive "WhatsApp unresponsive" errors also pause it.
 
 ### Project structure

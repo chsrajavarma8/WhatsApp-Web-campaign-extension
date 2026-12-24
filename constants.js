@@ -23,6 +23,7 @@ export const MSG = Object.freeze({
   LOAD_DRAFT: 'LOAD_DRAFT',
   CLEAR_LOG: 'CLEAR_LOG',
   SKIP_WAIT: 'SKIP_WAIT',
+  RESOLVE_UNCONFIRMED: 'RESOLVE_UNCONFIRMED',
 });
 
 /** Messages sent from the background worker to the WhatsApp Web content script. */
@@ -42,6 +43,9 @@ export const STATUS = Object.freeze({
   INVALID: 'Invalid Number',
   SKIPPED: 'Skipped',
   PAUSED: 'Paused',
+  // Send was clicked but the result could not be confirmed (crash, closed tab,
+  // lost connection). Never sent again automatically: the user checks WhatsApp.
+  UNCONFIRMED: 'Unconfirmed',
 });
 
 /** Campaign lifecycle states. */
@@ -66,6 +70,7 @@ export const ERR = Object.freeze({
   COMPOSER_UNAVAILABLE: 'COMPOSER_UNAVAILABLE',
   COMPOSER_INSERT_FAILED: 'COMPOSER_INSERT_FAILED',
   SEND_FAILED: 'SEND_FAILED',
+  WRONG_CHAT: 'WRONG_CHAT',
   NO_RESPONSE: 'NO_RESPONSE',
   UNKNOWN: 'UNKNOWN',
 });
@@ -80,6 +85,7 @@ export const FATAL_ERRORS = Object.freeze([
   ERR.NOT_LOGGED_IN,
   ERR.OFFLINE,
   ERR.WA_LOAD_TIMEOUT,
+  ERR.WRONG_CHAT,
 ]);
 
 /** Errors that suggest WhatsApp Web is unresponsive or its UI changed. */

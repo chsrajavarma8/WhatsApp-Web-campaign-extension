@@ -123,6 +123,7 @@ const STATUS_CLASS = {
   [STATUS.INVALID]: 'invalid',
   [STATUS.SKIPPED]: 'skipped',
   [STATUS.PAUSED]: 'paused',
+  [STATUS.UNCONFIRMED]: 'failed',
 };
 
 export function statusBadge(status, title) {

@@ -54,6 +54,7 @@ const handlers = {
   [MSG.SKIP_WAIT]: () => runner.skipWait().then(() => ({})),
   [MSG.RESET]: () => runner.reset().then(() => ({})),
   [MSG.RETRY_FAILED]: () => runner.retryFailed(),
+  [MSG.RESOLVE_UNCONFIRMED]: (m) => runner.resolveUnconfirmed(m.ids || [], !!m.sent),
   [MSG.SEND_TEST]: (m) => runner.sendTest(m).then((result) => ({ result })),
   [MSG.CHECK_WHATSAPP]: () => driver.getStatus().then((status) => ({ status })),
   [MSG.OPEN_WHATSAPP]: () => driver.openWhatsApp(),

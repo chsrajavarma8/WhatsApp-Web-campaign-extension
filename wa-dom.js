@@ -122,6 +122,16 @@
     return el ? (el.getAttribute('title') || el.textContent || '').trim() : '';
   }
 
+  /** Phone numbers found in the open chat's message ids (e.g. "true_919876543210@c.us_ABC"). */
+  function getChatNumbers() {
+    const out = new Set();
+    for (const el of queryAll(S.chatMessageIds)) {
+      const m = /(\d{7,15})@c\.us/.exec(el.getAttribute('data-id') || '');
+      if (m) out.add(m[1]);
+    }
+    return [...out];
+  }
+
   /** Returns {el, text, hasButton, kind: 'invalid'|'loading'|'other'} for a visible popup. */
   function getPopup() {
     const el = queryFirst(S.popup);
@@ -213,6 +223,7 @@
     clearComposer,
     insertText,
     getChatTitle,
+    getChatNumbers,
     getPopup,
     dismissPopup,
     findSendButton,

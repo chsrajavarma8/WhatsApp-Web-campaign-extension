@@ -80,3 +80,22 @@ export async function until(fn, { timeout = 30000, interval = 200, message = 'co
   }
   throw new Error(`Timed out waiting for ${message}`);
 }
+
+/** Loads contacts from CSV text via the same modules the dashboard uses. */
+export async function loadCsv(page, csv, template, settings = {}) {
+  await page.evaluate(async ([text, tpl, set]) => {
+    const { parseCSV } = await import('./csv-parser.js');
+    const { detectColumns, buildContacts } = await import('./contacts.js');
+    const parsed = parseCSV(text);
+    const cols = detectColumns(parsed.headers, parsed.records);
+    const source = { fileName: 'test.csv', headers: parsed.headers, ...cols };
+    const r = await chrome.runtime.sendMessage({ type: 'LOAD_CONTACTS', contacts: buildContacts(parsed.records, source), source });
+    if (!r.ok) throw new Error(r.error);
+    await chrome.runtime.sendMessage({ type: 'UPDATE_SETUP', patch: { template: tpl, settings: set } });
+  }, [csv, template, settings]);
+}
+
+export const getCampaign = (page) => call(page, 'GET_STATE').then((r) => r.campaign);
+
+/** Fast timings for tests (the minimum pace is 10 s). */
+export const FAST = { delayBetween: 10, delayBeforeOpen: 0, delayBeforeSend: 0 };

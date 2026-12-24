@@ -34,6 +34,9 @@ window.WA_SELECTORS = Object.freeze({
     '#main header [title]',
   ],
 
+  /** Message rows whose data-id holds the chat id (used to confirm the recipient). */
+  chatMessageIds: ['#main [data-id*="@c.us"]'],
+
   /** Message composer (a contenteditable Lexical editor). */
   composer: [
     '#main footer div[contenteditable="true"][role="textbox"]',
