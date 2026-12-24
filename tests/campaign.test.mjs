@@ -122,12 +122,12 @@ test('numbers not on WhatsApp / missing in CSV get a note in a separate column',
   assert.equal(contactNote(sent), '');
 
   const rows = resultRows(store.peek());
-  assert.deepEqual(rows.map((r) => r.Note), ['', 'Number not on WhatsApp', 'Phone number missing in CSV']);
+  assert.deepEqual(rows.map((r) => r.Note), ['', 'Not on WhatsApp', 'No phone number'], 'export uses the plain-language UI notes');
   assert.equal(rows[1].Error, 'Number not on WhatsApp or invalid (popup)', 'technical error kept in its own column');
   assert.equal(store.peek().log.find((e) => e.name === 'Priya').note, 'Number not on WhatsApp');
 
-  // Reset clears the note so a retry starts clean.
-  await runner.reset();
+  // "Use again" starts fresh: the note is cleared.
+  await runner.reuse(store.peek());
   assert.equal(contactNote(store.peek().contacts[1]), '');
 });
 
@@ -274,7 +274,7 @@ test('retryFailed re-queues only failed contacts; reset clears everything', asyn
   assert.equal(computeStats(store.peek()).sent, 4);
   await assert.rejects(() => runner.retryFailed(), /no failed contacts/);
 
-  await runner.reset();
+  await runner.reuse(store.peek());
   const c = store.peek();
   assert.equal(c.status, CAMPAIGN_STATE.IDLE);
   assert.ok(c.contacts.every((x) => x.status === STATUS.PENDING && !x.timestamp));

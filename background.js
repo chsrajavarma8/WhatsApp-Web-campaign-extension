@@ -80,7 +80,7 @@ async function restoreBackup(text) {
   });
   await db.replaceHistory(d.history);
   await db.replaceFiles(d.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, blob: base64ToBlob(f.data, f.type) })));
-  if (d.campaign) await runner.loadDraft(d.campaign);
+  if (d.campaign) await runner.loadCampaign(d.campaign);
   return { summary: parsed.summary };
 }
 
@@ -94,7 +94,6 @@ const handlers = {
   [MSG.RESUME]: () => runner.resume().then(() => ({})),
   [MSG.STOP]: () => runner.stop().then(() => ({})),
   [MSG.SKIP_WAIT]: () => runner.skipWait().then(() => ({})),
-  [MSG.RESET]: () => runner.reset().then(() => ({})),
   [MSG.RETRY_FAILED]: () => runner.retryFailed(),
   [MSG.RESOLVE_UNCONFIRMED]: (m) => runner.resolveUnconfirmed(m.ids || [], !!m.sent),
   [MSG.SCHEDULE]: (m) => runner.schedule(m.at).then(() => ({})),
@@ -108,8 +107,6 @@ const handlers = {
     return {};
   },
   [MSG.RESTORE_BACKUP]: (m) => restoreBackup(m.text),
-  [MSG.LOAD_DRAFT]: (m) => runner.loadDraft(m.campaign).then((campaign) => ({ campaign })),
-  [MSG.CLEAR_LOG]: () => runner.clearLog().then(() => ({})),
   [MSG.SEND_TEST]: (m) => runner.sendTest(m).then((result) => ({ result })),
   [MSG.CHECK_WHATSAPP]: () => driver.getStatus().then((status) => ({ status })),
   [MSG.OPEN_WHATSAPP]: () => driver.openWhatsApp(),

@@ -5,7 +5,7 @@
  *   files      – attachments {id, name, type, size, blob}
  * IndexedDB needs no extra permission and stays in this browser profile.
  */
-import { computeStats } from './campaign-manager.js';
+import { visibleStats } from './campaign-manager.js';
 
 const DB_NAME = 'campaign-sender';
 const VERSION = 1;
@@ -55,7 +55,7 @@ export function historySummary(campaign, kind = 'campaign', archivedAt = Date.no
     finishedAt: campaign.finishedAt || null,
     status: campaign.status,
     template: String(campaign.template || '').slice(0, 300),
-    stats: computeStats(campaign),
+    stats: visibleStats(campaign),
   };
 }
 

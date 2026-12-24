@@ -8,7 +8,8 @@
     "test": "node scripts/test.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "build": "node scripts/test.mjs && node scripts/build.mjs",
-    "test:e2e": "node scripts/build.mjs && node scripts/test.mjs e2e"
+    "test:e2e": "node scripts/build.mjs && node scripts/test.mjs e2e",
+    "screenshots": "node scripts/build.mjs && node scripts/screenshots.mjs"
   },
   "engines": {
     "node": ">=20"

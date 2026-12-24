@@ -6,10 +6,14 @@ export async function call(type, payload = {}) {
   try {
     res = await chrome.runtime.sendMessage({ type, ...payload });
   } catch (err) {
-    throw new Error(`Extension background is unavailable: ${err?.message || err}`);
+    throw new Error(`The extension background is not responding (${err?.message || err}). Reload the extension on chrome://extensions.`);
   }
   if (!res) throw new Error('No response from the extension background.');
-  if (!res.ok) throw new Error(res.error || 'Unknown error');
+  if (!res.ok) {
+    const e = new Error(res.error || 'Unknown error');
+    e.code = res.code;
+    throw e;
+  }
   return res;
 }
 
@@ -19,16 +23,20 @@ export const api = {
   updateSetup: (patch) => call(MSG.UPDATE_SETUP, { patch }),
   setExcluded: (ids, excluded) => call(MSG.SET_EXCLUDED, { ids, excluded }),
   start: () => call(MSG.START),
+  schedule: (at) => call(MSG.SCHEDULE, { at }),
+  cancelSchedule: () => call(MSG.CANCEL_SCHEDULE),
   pause: () => call(MSG.PAUSE),
   resume: () => call(MSG.RESUME),
   stop: () => call(MSG.STOP),
   skipWait: () => call(MSG.SKIP_WAIT),
-  reset: () => call(MSG.RESET),
   retryFailed: () => call(MSG.RETRY_FAILED),
+  resolveUnconfirmed: (ids, sent) => call(MSG.RESOLVE_UNCONFIRMED, { ids, sent }),
   sendTest: (opts) => call(MSG.SEND_TEST, opts).then((r) => r.result),
+  setAttachment: (attachment) => call(MSG.SET_ATTACHMENT, { attachment }),
+  newCampaign: () => call(MSG.NEW_CAMPAIGN),
+  reuseHistory: (id) => call(MSG.REUSE_HISTORY, { id }),
+  restoreBackup: (text) => call(MSG.RESTORE_BACKUP, { text }),
   checkWhatsApp: () => call(MSG.CHECK_WHATSAPP).then((r) => r.status),
   openWhatsApp: () => call(MSG.OPEN_WHATSAPP),
   reloadWhatsApp: () => call(MSG.RELOAD_WHATSAPP),
-  loadDraft: (campaign) => call(MSG.LOAD_DRAFT, { campaign }),
-  clearLog: () => call(MSG.CLEAR_LOG),
 };

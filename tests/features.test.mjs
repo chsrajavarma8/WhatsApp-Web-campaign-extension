@@ -208,3 +208,16 @@ test('completed campaigns are archived; New campaign archives and keeps settings
   assert.equal(fresh.settings.delayBetween, 120);
   assert.notEqual(fresh.id, oldId);
 });
+
+test('visibleStats leaves empty rows of the file out of every count', async () => {
+  const { visibleStats } = await import('../campaign-manager.js');
+  const { STATUS } = await import('../constants.js');
+  const campaign = { contacts: [
+    { status: STATUS.PENDING }, { status: STATUS.INVALID, isEmpty: true }, { status: STATUS.SKIPPED, isEmpty: true }, { status: STATUS.INVALID }, { status: STATUS.SENT },
+  ] };
+  const s = visibleStats(campaign);
+  assert.equal(s.total, 3);
+  assert.equal(s.invalid, 1);
+  assert.equal(s.pending, 1);
+  assert.equal(s.percent, 67);
+});

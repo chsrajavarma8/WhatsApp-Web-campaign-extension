@@ -81,23 +81,6 @@ export function createStore(area) {
     },
 
     getDrafts: () => read(KEYS.DRAFTS, []),
-    async saveDraft(name, campaign) {
-      const list = await read(KEYS.DRAFTS, []);
-      const draft = {
-        id: uid(),
-        name: String(name || '').trim() || campaign?.name || 'Untitled draft',
-        savedAt: Date.now(),
-        contactCount: campaign?.contacts?.length ?? 0,
-        campaign: structuredClone(campaign),
-      };
-      list.unshift(draft);
-      await write(KEYS.DRAFTS, list);
-      return draft;
-    },
-    async deleteDraft(id) {
-      const list = await read(KEYS.DRAFTS, []);
-      await write(KEYS.DRAFTS, list.filter((d) => d.id !== id));
-    },
 
     /* ---- do-not-contact list (digits-only international numbers) ---- */
     getDoNotContact: () => read(KEYS.DO_NOT_CONTACT, []),
