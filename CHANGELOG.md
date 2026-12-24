@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-25
+
+Your saved campaign, drafts and saved messages from 1.1 are kept: drafts appear in History.
+
 ### Added
 - Browser test for upgrading: real data saved by version 1.1.0 (a paused campaign, a draft, saved messages) opens in this version with nothing lost, and Resume only messages people still waiting.
 - Open-source files: MIT license, privacy policy, security policy, contributing guide, issue templates, and Chrome Web Store listing text (`docs/store-listing.md`).
@@ -27,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Automated browser test (`npm run test:e2e`): loads the extension in Chromium and sends a campaign through a fake WhatsApp Web page. Uses Playwright (dev-only dependency); no real account or network is used.
 
 ### Fixed
+- After closing a dialog with Escape, keyboard focus returns to the button that opened it, even if that button was redrawn meanwhile.
 - Extension pages now use the app's font and size. Chrome's default extension style had made some text 25% smaller.
 - Counts no longer include empty rows from the contacts file.
 - Sending now stops with a clear reason when WhatsApp is open in another window ("Use here" popup), instead of failing contact by contact.
