@@ -150,7 +150,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
    * automatically.
    * @returns {Promise<{ok:boolean, code?:string, error?:string, aborted?:boolean, maybeSent?:boolean, verified?:boolean|null, pendingDelivery?:boolean}>}
    */
-  async function sendMessage({ phone, message, settings, shouldContinue, wait, onBeforeSend }) {
+  async function sendMessage({ phone, message, attachment = null, settings, shouldContinue, wait, onBeforeSend }) {
     const timeoutMs = (settings?.chatLoadTimeout ?? 45) * 1000;
 
     if (!online()) return fail(ERR.OFFLINE, 'Internet connection unavailable.');
@@ -169,7 +169,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
       if (settings?.focusWhatsAppTab) await chromeApi.tabs.update(tab.id, { active: true }).catch(() => {});
       try {
         prep = await withTimeout(
-          chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.OPEN_CHAT, phone, message, timeoutMs }),
+          chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.OPEN_CHAT, phone, message, attachment, timeoutMs }),
           timeoutMs + 15000
         );
       } catch (err) {
@@ -186,7 +186,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
     }
 
     if (!prep) {
-      prep = await openChatWithReload({ tab, before, phone, message, settings, timeoutMs });
+      prep = await openChatWithReload({ tab, before, phone, message, attachment, settings, timeoutMs });
       if (prep.aborted) return prep;
     }
     if (!prep?.ok) return fail(prep?.code || ERR.UNKNOWN, prep?.error || 'No response from the WhatsApp tab.');
@@ -199,7 +199,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
     let sent;
     try {
       sent = await withTimeout(
-        chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.SEND_NOW, message, phone, chatTitle: prep.chatTitle }),
+        chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.SEND_NOW, message, phone, chatTitle: prep.chatTitle, attachment: !!attachment }),
         45000
       );
     } catch (err) {
@@ -218,8 +218,10 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
   }
 
   /** Reload path: navigate to the click-to-chat URL and prepare the chat on the fresh page. */
-  async function openChatWithReload({ tab, before, phone, message, settings, timeoutMs }) {
-    const url = `${WA_ORIGIN}/send?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(message)}`;
+  async function openChatWithReload({ tab, before, phone, message, attachment, settings, timeoutMs }) {
+    // With an attachment the text becomes its caption, so the message box starts empty.
+    const text = attachment ? '' : message;
+    const url = `${WA_ORIGIN}/send?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}`;
     try {
       await chromeApi.tabs.update(tab.id, settings?.focusWhatsAppTab ? { url, active: true } : { url });
     } catch {
@@ -245,7 +247,7 @@ export function createWhatsAppDriver({ chromeApi = globalThis.chrome, sleep, isO
 
     try {
       const prep = await withTimeout(
-        chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.PREPARE, phone, message, timeoutMs }),
+        chromeApi.tabs.sendMessage(tab.id, { type: CS_MSG.PREPARE, phone, message, attachment, timeoutMs }),
         timeoutMs * 2 + 10000
       );
       return prep || fail(ERR.NO_RESPONSE, 'No response from the WhatsApp tab.');

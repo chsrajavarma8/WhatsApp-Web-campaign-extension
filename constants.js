@@ -24,6 +24,12 @@ export const MSG = Object.freeze({
   CLEAR_LOG: 'CLEAR_LOG',
   SKIP_WAIT: 'SKIP_WAIT',
   RESOLVE_UNCONFIRMED: 'RESOLVE_UNCONFIRMED',
+  SCHEDULE: 'SCHEDULE',
+  CANCEL_SCHEDULE: 'CANCEL_SCHEDULE',
+  SET_ATTACHMENT: 'SET_ATTACHMENT',
+  NEW_CAMPAIGN: 'NEW_CAMPAIGN',
+  REUSE_HISTORY: 'REUSE_HISTORY',
+  RESTORE_BACKUP: 'RESTORE_BACKUP',
 });
 
 /** Messages sent from the background worker to the WhatsApp Web content script. */
@@ -51,6 +57,7 @@ export const STATUS = Object.freeze({
 /** Campaign lifecycle states. */
 export const CAMPAIGN_STATE = Object.freeze({
   IDLE: 'idle',
+  SCHEDULED: 'scheduled',
   RUNNING: 'running',
   PAUSED: 'paused',
   STOPPED: 'stopped',
@@ -71,6 +78,8 @@ export const ERR = Object.freeze({
   COMPOSER_UNAVAILABLE: 'COMPOSER_UNAVAILABLE',
   COMPOSER_INSERT_FAILED: 'COMPOSER_INSERT_FAILED',
   SEND_FAILED: 'SEND_FAILED',
+  ATTACH_FAILED: 'ATTACH_FAILED',
+  ATTACHMENT_MISSING: 'ATTACHMENT_MISSING',
   WRONG_CHAT: 'WRONG_CHAT',
   NO_RESPONSE: 'NO_RESPONSE',
   UNKNOWN: 'UNKNOWN',
@@ -88,6 +97,7 @@ export const FATAL_ERRORS = Object.freeze([
   ERR.OFFLINE,
   ERR.WA_LOAD_TIMEOUT,
   ERR.WRONG_CHAT,
+  ERR.ATTACHMENT_MISSING,
 ]);
 
 /** Errors that suggest WhatsApp Web is unresponsive or its UI changed. */
@@ -96,6 +106,7 @@ export const INFRA_ERRORS = Object.freeze([
   ERR.COMPOSER_UNAVAILABLE,
   ERR.COMPOSER_INSERT_FAILED,
   ERR.SEND_FAILED,
+  ERR.ATTACH_FAILED,
   ERR.NO_RESPONSE,
 ]);
 
@@ -113,6 +124,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   focusWhatsAppTab: true,
   // 'fast' = open chats inside the loaded page (falls back to reload); 'reload' = reload every time.
   openMode: 'fast',
+  // Sending hours (local time, minutes after midnight). Outside them the campaign waits.
+  hoursEnabled: false,
+  hoursStart: 9 * 60,
+  hoursEnd: 20 * 60,
+  // Skip people this extension messaged in the last N days (0 = off).
+  skipRecentDays: 0,
 });
 
 /** Validation bounds for settings: [min, max]. */
@@ -122,7 +139,17 @@ export const SETTING_BOUNDS = Object.freeze({
   delayBeforeSend: [0, 300],
   maxPerSession: [1, 1000],
   chatLoadTimeout: [15, 180],
+  hoursStart: [0, 1439],
+  hoursEnd: [0, 1439],
+  skipRecentDays: [0, 365],
 });
+
+/** A scheduled start missed by more than this (browser was closed) waits for the user. */
+export const SCHEDULE_GRACE_MS = 10 * 60 * 1000;
+
+/** Largest attachment accepted (WhatsApp's own limit for photos is 16 MB). */
+export const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
+export const ATTACHMENT_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
 
 /** Shortest gap after any contact, even when the pace interval has already elapsed (ms). */
 export const MIN_GAP_MS = 5000;

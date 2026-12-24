@@ -5,14 +5,25 @@
  * Keys:
  *   campaign   – the active campaign (written ONLY by the background worker)
  *   templates  – saved message templates (written by the dashboard)
- *   drafts     – saved campaign snapshots (written by the dashboard)
+ *   drafts     – campaign snapshots saved by version 1.1 (kept; copied into History)
+ *   doNotContact – [{phone, addedAt}] numbers that must never be messaged
+ *   sentIndex  – {phone: {ts, campaignId}} when this extension last messaged each number
+ *   prefs      – UI preferences (language, theme, own number for tests)
+ * Larger data (campaign history, attachments) lives in IndexedDB (db.js).
  */
 
 export const KEYS = Object.freeze({
   CAMPAIGN: 'campaign',
   TEMPLATES: 'templates',
   DRAFTS: 'drafts',
+  DO_NOT_CONTACT: 'doNotContact',
+  SENT_INDEX: 'sentIndex',
+  PREFS: 'prefs',
+  DRAFTS_MIGRATED: 'draftsMigrated',
 });
+
+/** Entries older than this are dropped from the "last messaged" index. */
+const SENT_INDEX_MAX_AGE_MS = 400 * 24 * 3600 * 1000;
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -86,6 +97,46 @@ export function createStore(area) {
     async deleteDraft(id) {
       const list = await read(KEYS.DRAFTS, []);
       await write(KEYS.DRAFTS, list.filter((d) => d.id !== id));
+    },
+
+    /* ---- do-not-contact list (digits-only international numbers) ---- */
+    getDoNotContact: () => read(KEYS.DO_NOT_CONTACT, []),
+    async addDoNotContact(phones) {
+      const list = await read(KEYS.DO_NOT_CONTACT, []);
+      const have = new Set(list.map((e) => e.phone));
+      const now = Date.now();
+      let added = 0;
+      for (const phone of phones) {
+        if (!phone || have.has(phone)) continue;
+        have.add(phone);
+        list.push({ phone, addedAt: now });
+        added++;
+      }
+      if (added) await write(KEYS.DO_NOT_CONTACT, list);
+      return { added, total: list.length };
+    },
+    async removeDoNotContact(phones) {
+      const drop = new Set(phones);
+      const list = await read(KEYS.DO_NOT_CONTACT, []);
+      const next = list.filter((e) => !drop.has(e.phone));
+      await write(KEYS.DO_NOT_CONTACT, next);
+      return { removed: list.length - next.length, total: next.length };
+    },
+
+    /* ---- when each number was last messaged (for "skip recently messaged") ---- */
+    getSentIndex: () => read(KEYS.SENT_INDEX, {}),
+    async recordSent(phone, ts, campaignId) {
+      const index = await read(KEYS.SENT_INDEX, {});
+      index[phone] = { ts, campaignId };
+      for (const [p, e] of Object.entries(index)) if (ts - (e?.ts || 0) > SENT_INDEX_MAX_AGE_MS) delete index[p];
+      await write(KEYS.SENT_INDEX, index);
+    },
+
+    getPrefs: () => read(KEYS.PREFS, {}),
+    async savePrefs(patch) {
+      const prefs = { ...(await read(KEYS.PREFS, {})), ...patch };
+      await write(KEYS.PREFS, prefs);
+      return prefs;
     },
   };
 }

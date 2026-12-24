@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Engine support for: image or PDF attachment with a personalized caption; do-not-contact list (checked again right before every send); sending hours (local time, overnight windows allowed); skip people messaged in the last N days (off by default); scheduled start (a start missed by more than 10 minutes while the browser was closed waits for you); campaign History in IndexedDB (completed campaigns are saved automatically; "New campaign" and "Use again" never lose the current one); backup and restore files.
+- Drafts saved by version 1.1 are copied into History on first start. The originals are not deleted.
 - Connection check that reports each step separately (internet, WhatsApp tab, extension connected, logged in, not open in another window) and warns about duplicate WhatsApp tabs.
 - Continuous integration (GitHub Actions): unit tests on Linux and Windows with Node 20 and 22, plus the browser test.
 - Automated browser test (`npm run test:e2e`): loads the extension in Chromium and sends a campaign through a fake WhatsApp Web page. Uses Playwright (dev-only dependency); no real account or network is used.

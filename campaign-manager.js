@@ -8,12 +8,13 @@
  */
 import {
   STATUS, CAMPAIGN_STATE, DEFAULT_SETTINGS, SETTING_BOUNDS, ERR, FATAL_ERRORS,
-  INFRA_ERRORS, MAX_CONSECUTIVE_INFRA_ERRORS, MAX_LOG_ENTRIES, MIN_GAP_MS,
+  INFRA_ERRORS, MAX_CONSECUTIVE_INFRA_ERRORS, MAX_LOG_ENTRIES, MIN_GAP_MS, SCHEDULE_GRACE_MS,
 } from './constants.js';
 import { initialStatus, normalizePhone, NOTE_TEXT } from './contacts.js';
 import { personalize } from './message-template.js';
 
-const { RUNNING, PAUSED, STOPPED, COMPLETED, IDLE } = CAMPAIGN_STATE;
+const { RUNNING, PAUSED, STOPPED, COMPLETED, IDLE, SCHEDULED } = CAMPAIGN_STATE;
+const DAY_MS = 24 * 3600 * 1000;
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const truncate = (s, n = 160) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '');
@@ -30,9 +31,13 @@ export function createEmptyCampaign() {
     contacts: [],
     source: { fileName: '', headers: [], nameColumn: null, phoneColumn: null, defaultCountryCode: '', skipDuplicates: true },
     template: '',
+    // {id, name, type, size}: the file itself is kept in IndexedDB (db.js).
+    attachment: null,
+    scheduledAt: null,
     settings: { ...DEFAULT_SETTINGS },
     currentContactId: null,
     waitingUntil: null,
+    waitReason: '', // 'pace' | 'hours'
     // Pacing memory, persisted so a restarted worker keeps honouring the interval.
     pace: { lastStartedAt: 0, lastFinishedAt: 0, lastSent: false, skip: false },
     sessionSent: 0,
@@ -68,7 +73,27 @@ export function sanitizeSettings(input = {}) {
   }
   out.focusWhatsAppTab = input.focusWhatsAppTab === undefined ? DEFAULT_SETTINGS.focusWhatsAppTab : !!input.focusWhatsAppTab;
   out.openMode = input.openMode === 'reload' ? 'reload' : 'fast';
+  out.hoursEnabled = !!input.hoursEnabled;
   return out;
+}
+
+/**
+ * Earliest time (ms) sending hours allow a message, or 0 if allowed now.
+ * Uses the computer's local time. A window like 21:00–07:00 spans midnight.
+ */
+export function nextAllowedTime(now, settings) {
+  if (!settings?.hoursEnabled) return 0;
+  const start = settings.hoursStart;
+  const end = settings.hoursEnd;
+  if (start === end) return 0;
+  const d = new Date(now);
+  const mins = d.getHours() * 60 + d.getMinutes();
+  const inside = start < end ? mins >= start && mins < end : mins >= start || mins < end;
+  if (inside) return 0;
+  const next = new Date(now);
+  next.setHours(Math.floor(start / 60), start % 60, 0, 0);
+  if (next.getTime() <= now) next.setDate(next.getDate() + 1);
+  return next.getTime();
 }
 
 /**
@@ -169,14 +194,20 @@ export class CampaignRunner {
    * @param {()=>number} [deps.now]
    * @param {()=>void} [deps.heartbeat] keeps the MV3 service worker alive during long waits
    * @param {(ts:number)=>void} [deps.onWaiting] called when a pacing wait starts (schedules a wake-up alarm)
+   * @param {(ts:number|null)=>void} [deps.onSchedule] sets (or clears, with null) the scheduled-start alarm
+   * @param {(id:string)=>Promise<object|null>} [deps.getFile] loads an attachment {name, type, data(base64)}
+   * @param {(campaign:object)=>Promise<void>} [deps.archive] saves a copy of the campaign to History
    */
-  constructor({ store, driver, sleep, now, heartbeat, onWaiting }) {
+  constructor({ store, driver, sleep, now, heartbeat, onWaiting, onSchedule, getFile, archive }) {
     this.store = store;
     this.driver = driver;
     this.sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.now = now || (() => Date.now());
     this.heartbeat = heartbeat || (() => {});
     this.onWaiting = onWaiting || (() => {});
+    this.onSchedule = onSchedule || (() => {});
+    this.getFile = getFile || (async () => null);
+    this.archive = archive || (async () => {});
     this.campaign = null;
     this._loopPromise = null;
     this._testInProgress = false;
@@ -218,6 +249,23 @@ export class CampaignRunner {
     }
     c.currentContactId = null;
     c.waitingUntil = null;
+    if (c.status === SCHEDULED) {
+      const late = this.now() - (c.scheduledAt || 0);
+      if (late < 0) {
+        this.onSchedule(c.scheduledAt); // alarms may not survive a browser restart
+      } else if (late <= SCHEDULE_GRACE_MS) {
+        await this._startScheduled();
+        return;
+      } else {
+        c.status = PAUSED;
+        c.scheduledAt = null;
+        c.lastError = 'The scheduled start was missed because the browser was closed. Press Resume to start now.';
+        c.lastErrorCode = 'SCHEDULE_MISSED';
+        this._log({ level: 'warn', text: c.lastError });
+        await this._save();
+        return;
+      }
+    }
     if (c.status === RUNNING) {
       if (browserRestarted) {
         c.status = PAUSED;
@@ -282,7 +330,9 @@ export class CampaignRunner {
     this._assertNotRunning('loading a draft');
     this._assertNoTest();
     const loaded = normalizeCampaign(structuredClone(draftCampaign));
-    loaded.status = loaded.status === RUNNING ? PAUSED : loaded.status;
+    if (loaded.status === RUNNING) loaded.status = PAUSED;
+    if (loaded.status === SCHEDULED) loaded.status = loaded.startedAt ? STOPPED : IDLE;
+    loaded.scheduledAt = null;
     loaded.currentContactId = null;
     loaded.waitingUntil = null;
     for (const contact of loaded.contacts) {
@@ -293,6 +343,32 @@ export class CampaignRunner {
     this._log({ level: 'info', text: `Draft "${loaded.name}" loaded.` });
     await this._save();
     return loaded;
+  }
+
+  /**
+   * Starts a new campaign from a past one (History → "Use again"): same
+   * contacts, message, attachment and settings, all progress cleared. The
+   * current campaign is saved to History first, so nothing is lost.
+   */
+  async reuse(snapshot) {
+    this._assertNotRunning('opening another campaign');
+    this._assertNoTest();
+    const old = this.campaign;
+    if (old.contacts.length || old.template.trim()) await this.archive(structuredClone(old));
+    const src = normalizeCampaign(structuredClone(snapshot));
+    const fresh = createEmptyCampaign();
+    Object.assign(fresh, {
+      name: src.name,
+      contacts: resetContactsProgress(src.contacts),
+      source: src.source,
+      template: src.template,
+      attachment: src.attachment,
+      settings: src.settings,
+    });
+    this.campaign = fresh;
+    this._log({ level: 'info', text: `Started again from "${src.name}".` });
+    await this._save();
+    return fresh;
   }
 
   async clearLog() {
@@ -307,7 +383,9 @@ export class CampaignRunner {
     if (c.status === RUNNING) return c;
     this._assertNoTest();
     this._assertReadyToSend();
+    if (c.status === SCHEDULED) this.onSchedule(null);
     c.status = RUNNING;
+    c.scheduledAt = null;
     c.sessionSent = 0;
     c.lastError = '';
     c.lastErrorCode = '';
@@ -404,6 +482,87 @@ export class CampaignRunner {
   }
 
   /**
+   * Starts the campaign automatically at `at` (ms). The consent check happens
+   * in the UI when the user schedules it. A time in the past starts now.
+   */
+  async schedule(at) {
+    const c = this.campaign;
+    this._assertNotRunning('scheduling');
+    this._assertNoTest();
+    this._assertReadyToSend();
+    const when = Number(at);
+    if (!Number.isFinite(when)) throw new Error('Choose a valid date and time.');
+    if (when <= this.now() + 30000) return this.start();
+    c.status = SCHEDULED;
+    c.scheduledAt = when;
+    c.lastError = '';
+    c.lastErrorCode = '';
+    this._log({ level: 'info', text: `Campaign scheduled to start at ${new Date(when).toLocaleString()}.` });
+    await this._save();
+    this.onSchedule(when);
+    return c;
+  }
+
+  async cancelSchedule() {
+    const c = this.campaign;
+    if (c.status !== SCHEDULED) return c;
+    c.status = c.startedAt ? STOPPED : IDLE;
+    c.scheduledAt = null;
+    this._log({ level: 'info', text: 'Scheduled start cancelled.' });
+    await this._save();
+    this.onSchedule(null);
+    return c;
+  }
+
+  /** Called by the scheduled-start alarm. */
+  async onScheduleAlarm() {
+    const c = this.campaign;
+    if (c.status === SCHEDULED && this.now() >= (c.scheduledAt || 0) - 1000) await this._startScheduled();
+  }
+
+  async _startScheduled() {
+    this.campaign.status = IDLE;
+    this.campaign.scheduledAt = null;
+    try {
+      await this.start();
+    } catch (err) {
+      const c = this.campaign;
+      c.status = PAUSED;
+      c.lastError = `The scheduled start could not begin: ${err?.message || err}`;
+      c.lastErrorCode = 'SCHEDULE_FAILED';
+      this._log({ level: 'error', text: c.lastError });
+      await this._save();
+    }
+  }
+
+  /** Sets or clears ({id, name, type, size} | null) the file sent with every message. */
+  async setAttachment(attachment) {
+    this._assertNotRunning('changing the attachment');
+    this.campaign.attachment = attachment
+      ? { id: String(attachment.id), name: String(attachment.name), type: String(attachment.type), size: Number(attachment.size) || 0 }
+      : null;
+    await this._save();
+    return this.campaign;
+  }
+
+  /**
+   * Saves the current campaign to History and starts an empty one that keeps
+   * the settings. Nothing is deleted: the old campaign stays in History.
+   */
+  async newCampaign() {
+    this._assertNotRunning('starting a new campaign');
+    this._assertNoTest();
+    const old = this.campaign;
+    if (old.contacts.length || old.template.trim()) await this.archive(structuredClone(old));
+    const fresh = createEmptyCampaign();
+    fresh.settings = { ...old.settings };
+    this.campaign = fresh;
+    await this._save();
+    this.onSchedule(null);
+    return fresh;
+  }
+
+  /**
    * Settles contacts whose send could not be confirmed, after the user checked
    * WhatsApp: `sent` true marks them Sent, false queues them to send again.
    */
@@ -444,14 +603,16 @@ export class CampaignRunner {
     if (!targetPhone) throw new Error('Choose a contact with a valid number, or enter a test number.');
 
     const text = (message ?? (contact ? personalize(c.template, contact).text : c.template)).trim();
-    if (!text) throw new Error('The message is empty.');
+    if (!text && !c.attachment) throw new Error('The message is empty.');
 
     this._testInProgress = true;
     let result;
     try {
+      const attachment = await this._loadAttachment();
       result = await this.driver.sendMessage({
         phone: targetPhone,
         message: text,
+        attachment,
         settings: c.settings,
         shouldContinue: () => true,
         wait: async (seconds) => {
@@ -460,7 +621,7 @@ export class CampaignRunner {
         },
       });
     } catch (err) {
-      result = { ok: false, code: ERR.UNKNOWN, error: err?.message || String(err) };
+      result = { ok: false, code: err?.code || ERR.UNKNOWN, error: err?.message || String(err) };
     } finally {
       this._testInProgress = false;
     }
@@ -484,6 +645,7 @@ export class CampaignRunner {
 
   _assertNotRunning(action) {
     if (this.campaign.status === RUNNING) throw new Error(`Pause or stop the campaign before ${action}.`);
+    if (this.campaign.status === SCHEDULED) throw new Error(`Cancel the scheduled start before ${action}.`);
   }
 
   _assertNoTest() {
@@ -493,7 +655,7 @@ export class CampaignRunner {
   _assertReadyToSend() {
     const c = this.campaign;
     if (!c.contacts.length) throw new Error('Upload a CSV contact list first.');
-    if (!c.template.trim()) throw new Error('Write a message before starting.');
+    if (!c.template.trim() && !c.attachment) throw new Error('Write a message before starting.');
     if (!c.contacts.some(isEligible)) {
       throw new Error('No pending contacts left. Use "Retry Failed" or "Reset Campaign" to send again.');
     }
@@ -586,23 +748,41 @@ export class CampaignRunner {
           text: `Campaign completed: ${s.sent} sent, ${s.failed} failed, ${s.invalid} invalid, ${s.skipped} skipped.`,
         });
         await this._save();
+        await this.archive(structuredClone(c)).catch(() => {});
         break;
       }
 
-      // Honour the pace before opening the next chat (also after a worker restart or Resume).
-      if (nextDueAt(c) > this.now()) {
-        c.waitingUntil = nextDueAt(c);
+      // Do-not-contact list and "recently messaged" are checked right before sending,
+      // so changes made while the campaign runs still apply.
+      const skip = await this._screen(contact);
+      if (skip) {
+        contact.status = STATUS.SKIPPED;
+        contact.skipReason = skip.code;
+        contact.note = skip.note;
+        contact.timestamp = this.now();
+        this._log({ level: 'info', contactId: contact.id, name: contact.name, phone: contact.phone, status: STATUS.SKIPPED, note: skip.note, text: `Skipped ${contact.name || contact.phone}: ${skip.note}.` });
+        await this._save();
+        continue;
+      }
+
+      // Honour the pace and sending hours before opening the next chat
+      // (also after a worker restart or Resume).
+      const dueAt = () => (c.pace.skip ? 0 : Math.max(nextDueAt(c), nextAllowedTime(this.now(), c.settings)));
+      if (dueAt() > this.now()) {
+        c.waitingUntil = dueAt();
+        c.waitReason = nextDueAt(c) >= c.waitingUntil ? 'pace' : 'hours';
         await this._save();
         this.onWaiting(c.waitingUntil);
         const ok = await this._waitUntil(() => {
-          const due = nextDueAt(c);
-          if (due !== c.waitingUntil) {
+          const due = dueAt();
+          if (due && due !== c.waitingUntil) {
             c.waitingUntil = due; // pace changed or wait skipped: show the new countdown
             this._save().catch(() => {});
           }
           return due;
         });
         c.waitingUntil = null;
+        c.waitReason = '';
         await this._save();
         if (!ok) break;
         continue; // re-check limits and pick the contact again (exclusions may have changed)
@@ -636,14 +816,16 @@ export class CampaignRunner {
     contact.message = text;
     await this._save();
 
-    if (!text) return this._finish(contact, STATUS.FAILED, 'Message is empty after personalization.');
+    if (!text && !c.attachment) return this._finish(contact, STATUS.FAILED, 'Message is empty after personalization.');
     if (!(await this._wait(c.settings.delayBeforeOpen))) return this._interrupted(contact);
 
     let result;
     try {
+      const attachment = await this._loadAttachment();
       result = await this.driver.sendMessage({
         phone: contact.phone,
         message: text,
+        attachment,
         settings: c.settings,
         shouldContinue: () => this.campaign.status === RUNNING,
         wait: (seconds) => this._wait(seconds),
@@ -655,7 +837,7 @@ export class CampaignRunner {
         },
       });
     } catch (err) {
-      result = { ok: false, code: ERR.UNKNOWN, error: err?.message || String(err), maybeSent: contact.stage === 'sending' };
+      result = { ok: false, code: err?.code || ERR.UNKNOWN, error: err?.message || String(err), maybeSent: contact.stage === 'sending' };
     }
 
     if (result?.aborted) return this._interrupted(contact);
@@ -668,6 +850,7 @@ export class CampaignRunner {
       this._consecutiveInfraErrors = 0;
       c.sessionSent++;
       contact.openedWith = result.method || '';
+      await this.store.recordSent?.(contact.phone, this.now(), c.id);
       if (result.pendingDelivery) notes.push('Queued in WhatsApp (clock icon) when recorded');
       return this._finish(contact, STATUS.SENT, '', notes.join('; '));
     }
@@ -677,6 +860,7 @@ export class CampaignRunner {
     contact.errorCode = code;
 
     if (result?.maybeSent) {
+      await this.store.recordSent?.(contact.phone, this.now(), c.id);
       await this._finish(contact, STATUS.UNCONFIRMED, error, UNCONFIRMED_NOTE);
       if (FATAL_ERRORS.includes(code) || INFRA_ERRORS.includes(code)) {
         c.status = PAUSED;
@@ -720,6 +904,35 @@ export class CampaignRunner {
       this._log({ level: 'error', text: c.lastError });
       await this._save();
     }
+  }
+
+  /** Returns {code, note} when this contact must be skipped right now, else null. */
+  async _screen(contact) {
+    const c = this.campaign;
+    const dnc = (await this.store.getDoNotContact?.()) || [];
+    if (dnc.some((e) => e.phone === contact.phone)) return { code: 'do_not_contact', note: 'On the do-not-contact list' };
+    const days = c.settings.skipRecentDays;
+    if (days > 0) {
+      const last = ((await this.store.getSentIndex?.()) || {})[contact.phone];
+      if (last && last.campaignId !== c.id && this.now() - last.ts < days * DAY_MS) {
+        const ago = Math.max(0, Math.floor((this.now() - last.ts) / DAY_MS));
+        return { code: 'recent', note: ago === 0 ? 'Messaged earlier today' : `Messaged ${ago} day${ago > 1 ? 's' : ''} ago` };
+      }
+    }
+    return null;
+  }
+
+  /** The attachment file for this campaign, or null. Throws if it went missing. */
+  async _loadAttachment() {
+    const meta = this.campaign.attachment;
+    if (!meta) return null;
+    const file = await this.getFile(meta.id);
+    if (!file) {
+      const err = new Error(`The attachment "${meta.name}" could not be found. Choose the file again.`);
+      err.code = 'ATTACHMENT_MISSING';
+      throw err;
+    }
+    return { name: meta.name, type: meta.type, data: file.data };
   }
 
   async _interrupted(contact) {

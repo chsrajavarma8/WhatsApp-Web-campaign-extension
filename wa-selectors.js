@@ -54,6 +54,26 @@ window.WA_SELECTORS = Object.freeze({
     '#main footer button[data-tab="11"]',
   ],
 
+  /** Where a file is dropped to attach it (like dragging a file onto the chat). */
+  dropTarget: ['#main'],
+
+  /**
+   * Attachment preview that opens after a file is dropped: its caption box and
+   * Send button. These are outside #main footer (the normal message box).
+   */
+  mediaCaption: [
+    'div[contenteditable="true"][aria-label*="caption" i]',
+    '[data-testid="media-caption-input-container"] div[contenteditable="true"]',
+    'div[aria-label*="caption" i] div[contenteditable="true"]',
+  ],
+  mediaSendButton: [
+    'div[role="button"][aria-label="Send"]',
+    'button[aria-label="Send"]',
+    '[data-testid="send"]',
+    'span[data-icon="send"]',
+    'span[data-icon="wds-ic-send-filled"]',
+  ],
+
   /** Modal popups, e.g. "Phone number shared via url is invalid." */
   popup: [
     'div[data-animate-modal-popup="true"]',

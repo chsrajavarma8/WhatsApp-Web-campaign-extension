@@ -18,6 +18,9 @@
   const D = window.WADom;
   const PAGE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const fail = (code, error) => ({ ok: false, code, error });
+  // The attachment preview opened for the current contact: Send is clicked
+  // only while this same preview is still on screen.
+  let pendingMedia = null;
 
   /**
    * Checks that the open chat belongs to `phone`. Never guesses in favour of
@@ -54,12 +57,12 @@
   }
 
   /** Reload path: the page was opened at /send?phone=…&text=… */
-  async function prepare({ phone, message, timeoutMs }) {
+  async function prepare({ phone, message, attachment, timeoutMs }) {
     const loginFail = await waitForLogin(timeoutMs);
     if (loginFail) return loginFail;
     const chatFail = await waitForChat(timeoutMs);
     if (chatFail) return chatFail;
-    return ensureComposerText(phone, message);
+    return attachment ? attachToChat(phone, attachment, message) : ensureComposerText(phone, message);
   }
 
   /**
@@ -68,7 +71,7 @@
    * a message. Returns code FAST_UNSUPPORTED whenever it can't be sure, so
    * the background falls back to the reload method.
    */
-  async function openChatFast({ phone, message, timeoutMs }) {
+  async function openChatFast({ phone, message, attachment, timeoutMs }) {
     const unsupported = (why) => fail('FAST_UNSUPPORTED', why);
     const loginFail = await waitForLogin(Math.min(timeoutMs, 10000));
     if (loginFail) return loginFail;
@@ -82,13 +85,75 @@
     }
 
     // 2) Click a wa.me link inside the app and check that WhatsApp handled it.
-    const handled = D.clickInAppLink(`https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(message)}`);
+    const text = attachment ? '' : message; // with an attachment the text is the caption
+    const handled = D.clickInAppLink(`https://wa.me/${encodeURIComponent(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`);
     if (!handled) return unsupported('WhatsApp did not handle the in-app chat link.');
 
     // 3) Same checks as the reload path; a slow/missing chat falls back to reload.
     const chatFail = await waitForChat(Math.min(timeoutMs, 15000));
     if (chatFail) return chatFail.code === 'CHAT_OPEN_TIMEOUT' ? unsupported('Chat did not open without reload.') : chatFail;
-    return ensureComposerText(phone, message);
+    return attachment ? attachToChat(phone, attachment, message) : ensureComposerText(phone, message);
+  }
+
+  /**
+   * Checks the recipient, then drops the file onto the chat (as if dragged
+   * there) and types the caption into WhatsApp's preview. Nothing is sent here.
+   */
+  async function attachToChat(phone, attachment, caption) {
+    await D.sleep(500);
+    const check = checkRecipient(phone);
+    if (!check.ok) return check;
+    const target = D.queryFirst(window.WA_SELECTORS.dropTarget);
+    if (!target) return fail('ATTACH_FAILED', 'Could not find the chat to attach the file to.');
+
+    const bytes = Uint8Array.from(atob(attachment.data), (ch) => ch.charCodeAt(0));
+    const file = new File([bytes], attachment.name, { type: attachment.type });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }
+    const captionBox = await D.waitFor(() => D.queryFirst(window.WA_SELECTORS.mediaCaption), 15000);
+    if (!captionBox) return fail('ATTACH_FAILED', 'WhatsApp did not open the attachment preview.');
+    if (caption && !(await D.insertText(captionBox, caption))) {
+      return fail('COMPOSER_INSERT_FAILED', 'Could not place the caption under the attachment.');
+    }
+    pendingMedia = { phone, captionBox, chatTitle: check.chatTitle };
+    return check;
+  }
+
+  /** Clicks Send in the attachment preview opened by attachToChat for this phone. */
+  async function sendMedia({ message, phone }) {
+    const media = pendingMedia;
+    pendingMedia = null;
+    if (!media || media.phone !== phone || !media.captionBox.isConnected) {
+      return fail('WRONG_CHAT', 'The attachment preview was closed or changed before sending. Nothing was sent.');
+    }
+    const title = D.getChatTitle();
+    if (title && media.chatTitle && title !== media.chatTitle) {
+      return fail('WRONG_CHAT', `A different chat (${title}) was opened before sending. Nothing was sent.`);
+    }
+    if (message && !D.sameText(D.readText(media.captionBox), message)) {
+      const ok = await D.insertText(media.captionBox, message);
+      if (!ok) return fail('COMPOSER_INSERT_FAILED', 'Caption changed and could not be restored.');
+    }
+    const footer = D.queryFirst(['#main footer']);
+    const button = await D.waitFor(() => {
+      for (const sel of window.WA_SELECTORS.mediaSendButton) {
+        for (const el of document.querySelectorAll(sel)) {
+          const btn = el.closest('button, [role="button"]') || el;
+          if (D.isVisible(btn) && !(footer && footer.contains(btn))) return btn;
+        }
+      }
+      return null;
+    }, 5000);
+    if (!button) return fail('SEND_FAILED', 'Send button of the attachment preview not found.');
+    const before = D.countOutgoing();
+    button.click();
+    const left = await D.waitFor(() => !media.captionBox.isConnected || D.countOutgoing() > before, 20000);
+    if (!left) return fail('SEND_FAILED', 'Send was clicked but the attachment preview stayed open.');
+    const delivered = await D.waitFor(() => D.countOutgoing() > before && !D.lastOutgoingIsPending(), 20000, 500);
+    return { ok: true, pendingDelivery: !delivered };
   }
 
   /** Waits for the chat composer, or a popup (e.g. number not on WhatsApp). Returns failure or null. */
@@ -149,7 +214,8 @@
    * may have clicked another chat during the delay before sending).
    * Every failure returned before the click means nothing was sent.
    */
-  async function sendNow({ message, phone, chatTitle }) {
+  async function sendNow({ message, phone, chatTitle, attachment }) {
+    if (attachment) return sendMedia({ message, phone });
     if (phone) {
       const check = checkRecipient(phone);
       if (!check.ok) return check;
