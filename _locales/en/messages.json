@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "Personalized Campaign Sender for WhatsApp Web"
+  },
+  "appShortName": {
+    "message": "Campaign Sender"
+  },
+  "appDescription": {
+    "message": "Send a personal message to each consenting contact from a CSV or Excel list via WhatsApp Web. Data stays in your browser."
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "WhatsApp Web के लिए व्यक्तिगत कैंपेन सेंडर"
+  },
+  "appShortName": {
+    "message": "कैंपेन सेंडर"
+  },
+  "appDescription": {
+    "message": "CSV या Excel सूची के सहमति देने वाले हर संपर्क को WhatsApp Web से व्यक्तिगत संदेश भेजें। डेटा आपके ब्राउज़र में रहता है।"
+  }
+}

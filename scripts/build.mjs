@@ -13,7 +13,7 @@ const dist = join(root, 'dist');
 const releaseDir = join(root, 'release');
 
 /** What ships in the extension. Everything else (tests, scripts, docs, package.json) stays out. */
-const INCLUDE_DIRS = ['ui', 'icons'];
+const INCLUDE_DIRS = ['ui', 'icons', '_locales'];
 const INCLUDE_ROOT_EXT = new Set(['.js', '.html', '.css', '.json']);
 const EXCLUDE_ROOT = new Set(['package.json', 'package-lock.json']);
 const ALLOWED_EXT = new Set(['.js', '.html', '.css', '.json', '.png', '.svg']);
@@ -55,6 +55,13 @@ function validate(files) {
   Object.values(manifest.icons).forEach((p) => need(p, 'manifest.icons'));
   Object.values(manifest.action.default_icon).forEach((p) => need(p, 'manifest.action.default_icon'));
   manifest.content_scripts.forEach((cs) => cs.js.forEach((p) => need(p, 'manifest.content_scripts')));
+  // Every __MSG_key__ in the manifest must exist in every language.
+  const keys = [...JSON.stringify(manifest).matchAll(/__MSG_(\w+)__/g)].map((m) => m[1]);
+  for (const lang of readdirSync(join(root, '_locales'))) {
+    need(`_locales/${lang}/messages.json`, 'manifest');
+    const messages = JSON.parse(readFileSync(join(root, '_locales', lang, 'messages.json'), 'utf8'));
+    for (const k of keys) if (!messages[k]) problems.push(`_locales/${lang}/messages.json is missing ${k}`);
+  }
 
   for (const file of files) {
     const text = readFileSync(join(root, file), 'utf8');

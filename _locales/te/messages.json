@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "WhatsApp Web కోసం వ్యక్తిగత క్యాంపెయిన్ సెండర్"
+  },
+  "appShortName": {
+    "message": "క్యాంపెయిన్ సెండర్"
+  },
+  "appDescription": {
+    "message": "CSV లేదా Excel జాబితాలో అంగీకరించిన వారికి WhatsApp Web ద్వారా వ్యక్తిగత సందేశాలు పంపండి. డేటా మీ బ్రౌజర్‌లోనే ఉంటుంది."
+  }
+}
